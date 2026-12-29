@@ -1,6 +1,6 @@
 """Teacher accounts, subscriptions and room records. Enabled by DATABASE_URL."""
 
-import asyncio, hashlib, json, logging, os, re, secrets
+import hashlib, json, logging, os, re, secrets
 
 import asyncpg
 from fastapi import HTTPException, Request, Response
@@ -51,6 +51,39 @@ MIGRATIONS = [
     );
     create index on rooms (owner) where ended_at is null;
     """,
+    # Teachers are identified by Telegram instead of a login and password.
+    """
+    alter table users add telegram_id bigint unique, add username text,
+        alter login drop not null, drop column password;
+    create index on users (lower(username));
+    """,
+    """
+    create table books (
+        id text primary key,
+        owner bigint not null references users on delete cascade,
+        title text not null,
+        version int not null default 0,
+        pages text[] not null default '{}',
+        updated_at timestamptz not null default now()
+    );
+    create index on books (owner);
+    create table pages (
+        book text not null references books on delete cascade,
+        rev text not null,
+        aid text,
+        data bytea not null,
+        created_at timestamptz not null default now(),
+        primary key (book, rev)
+    );
+    create table files (
+        owner bigint not null references users on delete cascade,
+        aid text not null,
+        mime text not null,
+        size int not null,
+        created_at timestamptz not null default now(),
+        primary key (owner, aid)
+    );
+    """,
 ]
 
 
@@ -77,39 +110,49 @@ async def stop():
         await pool.close()
 
 
-# Each hash takes 16 MB, so a login burst must not run them all at once.
-hashing = asyncio.Semaphore(4)
+async def telegram_user(person):
+    """The account of a Telegram user. The first visit starts the free trial."""
+    name = " ".join(
+        f"{person.get('first_name', '')} {person.get('last_name', '')}".split()
+    )
+    username = person.get("username")
+    async with pool.acquire() as c, c.transaction():
+        # Usernames move between people. The ID never does.
+        await c.execute(
+            """update users set username = null
+               where lower(username) = lower($1) and telegram_id <> $2""",
+            username,
+            person["id"],
+        )
+        return await c.fetchval(
+            """insert into users (telegram_id, name, username, paid_until)
+               values ($1, $2, $3, now() + $4 * interval '1 day')
+               on conflict (telegram_id) do update set name = $2, username = $3
+               returning id""",
+            person["id"],
+            name[:60] or "Ustoz",
+            username,
+            TRIAL_DAYS,
+        )
 
 
-def scrypt(password, salt):
-    return hashlib.scrypt(password.encode(), salt=salt, n=2**14, r=8, p=1).hex()
+async def by_telegram(tid):
+    return await pool.fetchrow(
+        """select id, name, paid_until, paid_until > now() as active
+           from users where telegram_id = $1""",
+        tid,
+    )
 
 
-async def make_hash(password):
-    salt = secrets.token_bytes(16)
-    async with hashing:
-        return salt.hex() + ":" + await asyncio.to_thread(scrypt, password, salt)
-
-
-async def check_hash(password, stored):
-    salt, _, value = (stored or "00" * 16 + ":").partition(":")
-    async with hashing:
-        got = await asyncio.to_thread(scrypt, password, bytes.fromhex(salt))
-    return secrets.compare_digest(got, value)
-
-
-def normal_login(value):
-    """Email address, or a phone number. Nine digits are an Uzbek number."""
-    value = str(value or "").strip().lower()
-    if "@" in value:
-        ok = len(value) <= 120 and re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", value)
-        return value if ok else None
-    if re.search(r"[^\d+()\-\s]", value):
-        return None
-    digits = re.sub(r"\D", "", value)
-    if len(digits) == 9:
-        digits = "998" + digits
-    return "+" + digits if 11 <= len(digits) <= 15 else None
+async def find_user(who):
+    """By Telegram ID or @username."""
+    if who.lstrip("-").isdigit():
+        return await pool.fetchval(
+            "select id from users where telegram_id = $1", int(who)
+        )
+    return await pool.fetchval(
+        "select id from users where lower(username) = lower($1)", who.lstrip("@")
+    )
 
 
 async def current(request):
@@ -117,7 +160,7 @@ async def current(request):
     if not pool or not token:
         return None
     return await pool.fetchrow(
-        """select u.id, u.login, u.name, u.plan, u.paid_until,
+        """select u.id, u.telegram_id, u.username, u.name, u.plan, u.paid_until,
                   u.paid_until > now() as active
            from sessions s join users u on u.id = s.user_id
            where s.token = $1 and s.expires_at > now()""",
@@ -127,7 +170,9 @@ async def current(request):
 
 def public(user):
     return user and dict(
-        login=user["login"],
+        id=user["id"],
+        telegram=user["telegram_id"],
+        username=user["username"],
         name=user["name"],
         plan=user["plan"],
         until=user["paid_until"].isoformat(),
@@ -153,12 +198,17 @@ async def open_session(uid, request, response):
     )
 
 
-async def body(request):
+async def read(request, limit):
     raw = bytearray()
     async for block in request.stream():
         raw.extend(block)
-        if len(raw) > 4096:
+        if len(raw) > limit:
             raise HTTPException(413)
+    return bytes(raw)
+
+
+async def body(request, limit=4096):
+    raw = await read(request, limit)
     try:
         data = json.loads(raw or b"{}")
     except ValueError:
@@ -240,14 +290,7 @@ async def healthy():
         return False
 
 
-def register(app, throttle):
-    failures = throttle(10)
-    by_address = throttle(40)
-    signups = throttle(20)
-
-    def address(request):
-        return request.client.host if request.client else "?"
-
+def register(app):
     def enabled():
         if not pool:
             raise HTTPException(404)
@@ -259,60 +302,6 @@ def register(app, throttle):
             accounts=bool(pool), user=public(await current(request)), contact=CONTACT
         )
 
-    @app.post("/api/register")
-    async def signup(request: Request, response: Response):
-        enabled()
-        m = await body(request)
-        ip = address(request)
-        if signups.blocked(ip):
-            raise HTTPException(429)
-        login, password = normal_login(m.get("login")), str(m.get("password", ""))
-        name = " ".join(str(m.get("name", "")).split())[:60]
-        if not login:
-            raise HTTPException(400, "login")
-        if not 8 <= len(password) <= 200:
-            raise HTTPException(400, "password")
-        if not name:
-            raise HTTPException(400, "name")
-        signups.hit(ip)
-        uid = await pool.fetchval(
-            """insert into users (login, name, password, paid_until)
-               values ($1, $2, $3, now() + $4 * interval '1 day')
-               on conflict (login) do nothing returning id""",
-            login,
-            name,
-            await make_hash(password),
-            TRIAL_DAYS,
-        )
-        if not uid:
-            raise HTTPException(409)
-        await open_session(uid, request, response)
-        log.info("user %d registered", uid)
-        return {"ok": True}
-
-    @app.post("/api/login")
-    async def enter(request: Request, response: Response):
-        enabled()
-        ip = address(request)
-        m = await body(request)
-        login = normal_login(m.get("login")) or ""
-        pair = ip + " " + login
-        if failures.blocked(pair) or by_address.blocked(ip):
-            raise HTTPException(429)
-        user = await pool.fetchrow(
-            "select id, password from users where login = $1", login
-        )
-        # Unknown logins cost the same time as wrong passwords.
-        ok = await check_hash(
-            str(m.get("password", ""))[:200], user and user["password"]
-        )
-        if not user or not ok:
-            failures.hit(pair)
-            by_address.hit(ip)
-            raise HTTPException(401)
-        await open_session(user["id"], request, response)
-        return {"ok": True}
-
     @app.post("/api/logout")
     async def leave(request: Request, response: Response):
         enabled()
@@ -323,5 +312,3 @@ def register(app, throttle):
         )
         response.delete_cookie(COOKIE)
         return {"ok": True}
-
-    return failures, by_address, signups

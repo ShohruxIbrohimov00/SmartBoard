@@ -42,6 +42,7 @@ async function restore() {
       );
       pages = saved.pages;
       pageNo = saved.pageNo;
+      if (saved.cloud) cloud = saved.cloud;
       scrollTarget = pageNo;
       render();
     } else {
@@ -76,7 +77,7 @@ function save() {
   const keys = new Set(pages.map((a) => a.aid).filter(Boolean));
   const tx = db.transaction("book", "readwrite"),
     store = tx.objectStore("book");
-  store.put({ pages, pageNo }, "current");
+  store.put({ pages, pageNo, cloud }, "current");
   const changed = [];
   for (const [k, blob] of assets) {
     if (!keys.has(k)) {

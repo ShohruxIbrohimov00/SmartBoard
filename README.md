@@ -58,7 +58,7 @@ python3 -m venv .venv
 
 ## Haqiqiy planshet va telefonlar
 
-Boshqa qurilmalar uchun domen, HTTPS va WebSocket proksisi kerak. Ustoz kodini BOARD_PIN muhit o‘zgaruvchisida belgilang. Bu kod faqat yangi xona ochishni cheklaydi. O‘quvchi havolasini olgan har kim istalgan ism bilan kira oladi. Pullik xizmat uchun pastdagi «Ustoz hisoblari va obuna» bo‘limiga qarang.
+Boshqa qurilmalar uchun domen, HTTPS va WebSocket proksisi kerak. Ustoz kodini BOARD_PIN muhit o‘zgaruvchisida belgilang. Bu kod faqat yangi xona ochishni cheklaydi. O‘quvchi havolasini olgan har kim istalgan ism bilan kira oladi. Pullik xizmat uchun pastdagi «Ustoz hisoblari, Telegram bot va obuna» bo‘limiga qarang.
 
 Bitta manzildan 10 daqiqada 20 tagacha xona ochiladi, ustoz kodini 10 marta xato kiritish mumkin. Bir maktabda ustozlar ko‘p bo‘lsa, ROOMS_PER_IP qiymatini oshiring. `/health` manzili server ishlayotganini bildiradi. Jurnal terminalga chiqadi, unda ism, xabar va kalitlar yo‘q.
 
@@ -73,33 +73,50 @@ doska.example.com {
 Ustoz ham domen orqali kirishi kerak. Proxy asl Host sarlavhasini saqlashi zarur. Tashqi darsdan avval mobil internetda ovozni tekshiring. Chrome yoki Edge tavsiya etiladi. iPad/Safari sinovdan o‘tmagan. Ovoz uchun AudioEncoder yoki AudioDecoder orqali Opus qo‘llovi zarur. Telefon ekranini ochiq tuting.
 
 
-## Ustoz hisoblari va obuna
+## Ustoz hisoblari, Telegram bot va obuna
 
 DATABASE_URL berilmasa hisoblar o‘chiq, SmartBoard avvalgidek BOARD_PIN bilan ishlaydi. Berilsa, jonli dars ochish uchun ustoz hisobi va faol obuna kerak bo‘ladi, BOARD_PIN ishlatilmaydi. O‘quvchiga hisob kerak emas. Doskaning o‘zi hisobsiz ham ishlaydi.
 
+Ustoz Telegram ID bo‘yicha taniladi. Telefon raqam va parol so‘ralmaydi. Bitta Telegram hisobiga sinov muddati bir marta beriladi.
+
+1. Telegramda @BotFather orqali bot oching va tokenni oling. Tokenni hech kimga bermang va Gitga qo‘shmang.
+2. Bo‘sh PostgreSQL bazasi va foydalanuvchi yarating. Jadvallarni server o‘zi yaratadi.
+3. Serverni ishga tushiring. Bot shu jarayon ichida ishlaydi, unga ochiq manzil shart emas. Bitta token bilan bir vaqtda faqat bitta server ishlasin.
+
 ```powershell
 $env:DATABASE_URL = "postgresql://smartboard:PAROL@127.0.0.1:5432/smartboard"
+$env:TELEGRAM_BOT_TOKEN = "BotFather bergan token"
 .\.venv\Scripts\python.exe app.py
 ```
 
-Baza va foydalanuvchini oldindan yarating. Jadvallarni server birinchi ishga tushganda o‘zi yaratadi.
+Kirishda SmartBoard ikki xonali raqam ko‘rsatadi. Ustoz botda shu raqamni tanlaydi. PUBLIC_URL berilsa, bot doskani Telegram ichida ham ochadi va ustoz o‘zi kirgan bo‘ladi. Mikrofon va kamera Telegram ichida ishlamasligi mumkin, jonli darsni brauzerda oching.
 
 | O‘zgaruvchi | Vazifasi | Odatda |
 |---|---|---|
+| PUBLIC_URL | Botdagi tugmalar uchun https manzil | bo‘sh |
 | TRIAL_DAYS | Yangi hisob uchun bepul kunlar | 14 |
-| SUPPORT_CONTACT | Hisob oynasida ko‘rinadigan aloqa | bo‘sh |
-| DATA_DIR | Dars fayllari papkasi | data |
+| SUPPORT_CONTACT | Hisob oynasi va botda ko‘rinadigan aloqa | bo‘sh |
+| DATA_DIR | Dars va daftar fayllari papkasi | data |
+| QUOTA_MB | Bitta ustoz uchun serverdagi joy | 1024 |
 | MAX_ROOMS | Bir vaqtdagi darslar soni | 100 |
 
-To‘lov tizimi hali ulanmagan. Obunani qo‘lda uzaytirasiz.
+To‘lov tizimi hali ulanmagan. Obunani Telegram ID yoki username bo‘yicha qo‘lda uzaytirasiz. Ustoz ID raqamini botga /start yozib biladi.
 
 ```text
 python manage.py list
-python manage.py grant 901234567 30 "Naqd to‘lov"
-python manage.py password 901234567
+python manage.py grant 123456789 30 "Naqd to‘lov"
+python manage.py grant @username 30
 ```
 
-Bitta hisobda bir vaqtda bitta dars bo‘ladi. Boshqa qurilmada ochilsa, ustoz darsni o‘sha yerda davom ettirishi yoki yangisini boshlashi mumkin. Daftar qurilmada saqlanadi va boshqa qurilmaga o‘tmaydi. Telefon raqam yoki email SMS yoki xat bilan tasdiqlanmaydi.
+Bitta hisobda bir vaqtda bitta dars bo‘ladi. Boshqa qurilmada ochilsa, ustoz darsni o‘sha yerda davom ettirishi yoki yangisini boshlashi mumkin.
+
+## Daftarlar serverda
+
+- Kirgan ustozning daftari bir necha soniyada serverga saqlanadi. Jonli dars paytida ovozga xalaqit bermaslik uchun daqiqada bir marta. Faqat o‘zgargan betlar yuboriladi. Asosiy nusxa qurilmada, shuning uchun internetsiz ham yozish mumkin.
+- **⋯ → Daftarlarim** orqali daftarlarni boshqa qurilmada oching, nomini o‘zgartiring yoki o‘chiring. O‘chirilgan daftar tiklanmaydi.
+- Bitta daftar ikki qurilmada alohida o‘zgartirilsa, hech biri yo‘qolmaydi. Ikkinchisi «(nusxa)» nomi bilan saqlanadi.
+- Obuna tugasa, serverdagi daftarlarni ochish va o‘chirish mumkin, yangi o‘zgarishlar faqat qurilmada qoladi.
+- Zaxira nusxa uchun bazani (`pg_dump`) va DATA_DIR papkasini birga saqlang.
 
 ## Darsga qaytish va to‘lgan bet
 
@@ -109,7 +126,7 @@ Bitta hisobda bir vaqtda bitta dars bo‘ladi. Boshqa qurilmada ochilsa, ustoz d
 ## Hujjatlar va yozuvlar
 
 - **Daftar → Fayl qo‘shish** orqali PDF, PNG, JPG, WebP va GLB tanlang. Birinchi import boshlang‘ich bo‘sh bet o‘rnini oladi. Keyingi fayllar oxiriga yoki tanlangan betdan oldin yoki keyin tushadi. Daftardagi varaqlarni tanlab strelkalar bilan siljiting. Sichqoncha bilan sudrash ham mumkin. «Nusxa» betni yozuvlari bilan ko‘paytiradi. «Ochish» betga o‘tadi.
-- Daftar qurilma brauzerining IndexedDB xotirasida qoladi. Har bir manzilda bitta joriy daftar bor. Bir vaqtda ikkita ustoz oynasida tahrirlamang. Yangi daftar ochishdan oldin kerakli materialni PDF saqlang. Brauzer xotirasi tozalansa nusxa o‘chadi.
+- Hisobga kirilmagan bo‘lsa, daftar faqat qurilma brauzerining IndexedDB xotirasida qoladi. Har bir manzilda bitta joriy daftar bor. Bir vaqtda ikkita ustoz oynasida tahrirlamang. Yangi daftar ochishdan oldin kerakli materialni PDF saqlang. Brauzer xotirasi tozalansa nusxa o‘chadi.
 - PDFning har bir beti alohida fon sifatida saqlanadi. Yangi importda PNG hajmi 1600 KiB gacha bo‘lsa, ranglarni saqlash uchun PNG ishlatiladi. Kattaroq fonlar trafikni kamaytirish uchun JPEG formatiga o‘tkaziladi. Eski daftarlar avvalgi formatda qoladi. Uzun tomoni 2400 piksel. Rasmlar uchun chegara 2600 piksel, shaffof fon oq bo‘ladi. Matn qidiruvi, havola va formalar saqlanmaydi. Qalam izlari vektor bo‘lib qoladi. Parolli PDF uchun avval parolsiz nusxa tayyorlang. Ayrim maxsus shriftlar va siqish turlari to‘liq ochilmasligi mumkin.
 - 100% tugmasi asl ko‘rinishga qaytaradi. Kattalashtirgach, to‘rt yo‘nalishli tugma bilan bet bo‘ylab yuring. O‘quvchilar shu joyni ko‘rishadi. Betning to‘liq ko‘rinishi eksport qilinadi.
 - WebGL 2 uchun model va teksturalari ichida joylashgan oddiy GLB ishlating. Draco, KTX2, Meshopt, tashqi fayllar va animatsiya ijrosi qo‘shilmagan. «3D aylantirish» faol bo‘lsa modelni sudrang. Yozish uchun qalamni tanlang. Chizmalar betga birikadi. Model aylansa, chizmalar o‘z joyida qoladi. PDFga joriy rakurs tushadi. Juda katta geometriyani planshet uchun avval yengillashtiring.
@@ -130,7 +147,7 @@ Server bitta jarayonda ishlaydi. Ishlayotgan mahalliy serverga nisbatan ikkinchi
 - **python load_test.py** bilan 200 ulanish, 201-ulanishni rad etish, doska, 3D burilish va audio paketlar tekshiriladi.
 - **python video_test.py** bilan 200 virtual tinglovchi, alohida video kanallari va bitta tinglovchining kechikishiga moslashish tekshiriladi. Sintetik paketlardan foydalanadi. Bu 200 ta haqiqiy planshetda o‘tkazilgan sinov emas.
 - **python reliability_test.py** bilan xona limiti, to‘lgan bet, noto‘g‘ri xabar va ustozning qaytishi tekshiriladi. BOARD_PIN qo‘yilgan bo‘lsa, ikkala terminalda bir xil bo‘lsin.
-- **python account_test.py** bilan ro‘yxatdan o‘tish, kirish, obuna va bitta hisobda bitta dars qoidasi tekshiriladi. Server va test uchun bir xil DATABASE_URL kerak. Haqiqiy baza emas, sinov bazasidan foydalaning.
+- **python account_test.py** bilan Telegram orqali kirish, obuna va bitta hisobda bitta dars qoidasi tekshiriladi. **python books_test.py** daftarlarni serverda saqlashni tekshiradi. Ikkalasi o‘z serverini va soxta Telegramni o‘zi ishga tushiradi, faqat DATABASE_URL kerak. Haqiqiy baza emas, sinov bazasini bering: books_test.py eski fayllarni tozalaydi.
 - Real darsga chiqishdan oldin kamida ikkita mobil operator, planshet, tashqi kamera, 30 daqiqalik ovoz va sahifa o‘zgarishini sinash kerak. Hozirgi versiya mahalliy pilot uchun.
 
 ## Kutubxonalar

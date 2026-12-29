@@ -24,9 +24,13 @@ async def lifespan(_):
     if not PIN and not accounts.pool:
         log.warning("BOARD_PIN is not set: anyone who can reach this server can teach")
     await asyncio.to_thread(purge_files)
-    task = asyncio.create_task(housekeeping())
+    tasks = [asyncio.create_task(housekeeping())]
+    if accounts.pool:
+        tasks.append(asyncio.create_task(telegram.run()))
     yield
-    task.cancel()
+    for task in tasks:
+        task.cancel()
+    await asyncio.gather(*tasks, return_exceptions=True)
     await accounts.stop()
 
 
@@ -34,7 +38,7 @@ app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan
 web = Path(__file__).parent / "web"
 app.mount("/web", StaticFiles(directory=web))
 rooms = {}
-import accounts
+import accounts, books, telegram
 from channels import drop_files, purge_files, register, stored_files
 
 
@@ -96,7 +100,9 @@ class Throttle:
 
 creations = Throttle(ROOMS_PER_IP)
 failures = Throttle(PIN_TRIES)
-throttles = [creations, failures, *accounts.register(app, Throttle)]
+throttles = [creations, failures, *telegram.register(app, Throttle)]
+accounts.register(app)
+books.register(app)
 
 
 async def close_room(rid):
@@ -126,10 +132,15 @@ async def sweep():
 
 
 async def housekeeping():
+    minute = 0
     while True:
         await asyncio.sleep(60)
+        minute += 1
         try:
             await sweep()
+            telegram.prune()
+            if minute % 60 == 1:
+                await books.collect_garbage()
             for t in throttles:
                 t.prune()
             await accounts.touch_rooms(

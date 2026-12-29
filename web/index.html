@@ -532,6 +532,7 @@
       <button id="tabletMenu">
         <i data-i="stylus"></i>Stilus va kaft himoyasi
       </button>
+      <button id="myBooks" hidden>Daftarlarim</button>
       <button id="print">Daftarni PDF saqlash</button>
       <button id="clear">Sahifani tozalash</button>
       <button id="newBoard" class="danger">Yangi daftar ochish</button>
@@ -547,39 +548,36 @@
         ></button>
       </div>
       <p id="accountNote" role="alert"></p>
-      <form id="accountForm">
-        <input
-          id="fullName"
-          maxlength="60"
-          autocomplete="name"
-          placeholder="Ism va familiya"
-          aria-label="Ism va familiya"
-        />
-        <input
-          id="login"
-          required
-          maxlength="120"
-          autocomplete="username"
-          placeholder="Telefon raqam yoki email"
-          aria-label="Telefon raqam yoki email"
-        />
-        <input
-          id="password"
-          type="password"
-          required
-          maxlength="200"
-          placeholder="Parol"
-          aria-label="Parol"
-        />
-        <button id="enter" class="blue"></button>
-        <button id="swap" type="button"></button>
-      </form>
+      <div id="telegram">
+        <div id="telegramStep" hidden>
+          <p>1. Bu raqamni eslab qoling:</p>
+          <strong id="telegramNumber"></strong>
+          <p>2. Botni oching, «Start»ni bosing va shu raqamni tanlang.</p>
+          <a id="telegramLink" class="blue" target="_blank" rel="noopener"
+            >Telegramni ochish</a
+          >
+        </div>
+        <button id="telegramRetry" hidden>Qayta urinish</button>
+      </div>
       <div id="profile">
-        <p id="login2"></p>
         <p id="plan"></p>
         <p id="contact"></p>
+        <p id="telegramID"></p>
+        <p id="cloudState" role="status"></p>
+        <button id="profileBooks">Daftarlarim</button>
         <button id="logout">Hisobdan chiqish</button>
       </div>
+    </dialog>
+    <dialog id="books" aria-labelledby="booksTitle">
+      <div class="row">
+        <strong id="booksTitle">Daftarlarim</strong>
+        <div class="sp"></div>
+        <button id="closeBooks" aria-label="Yopish" data-i="close"></button>
+      </div>
+      <div id="bookList"></div>
+      <p id="bookSpace"></p>
+      <button id="anotherBook" class="blue">Yangi daftar</button>
+      <button id="renameBook">Ochiq daftar nomini o‘zgartirish</button>
     </dialog>
     <dialog id="share">
       <div class="row">
@@ -630,6 +628,7 @@
     <script src="/web/spacemath.js"></script>
     <script src="/web/geometry.js"></script>
     <script src="/web/tablet.js"></script>
+    <script src="/web/books.js"></script>
     <script src="/web/account.js"></script>
     <script src="/web/board.js"></script>
   </body>

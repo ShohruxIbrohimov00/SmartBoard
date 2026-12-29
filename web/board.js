@@ -165,6 +165,7 @@ function inviteLabel() {
 function scheduleSave() {
   clearTimeout(saveTimer);
   saveTimer = setTimeout(save, 300);
+  queuePush();
 }
 window.addEventListener("pagehide", save);
 function send(data) {
@@ -404,12 +405,7 @@ $("#clear").onclick = () => {
   syncFrom(before);
   $("#menu").close();
 };
-$("#newBoard").onclick = () => {
-  if (!confirm("Avvalgi daftar o‘chadi. Yangi daftar ochilsinmi?")) return;
-  pages = [blank()];
-  changePage(0);
-  $("#menu").close();
-};
+$("#newBoard").onclick = () => newBook();
 const board = $("#board");
 function addPoint(e, inverse = board.getScreenCTM().inverse()) {
   const loc = new DOMPoint(e.clientX, e.clientY).matrixTransform(inverse);
@@ -1019,7 +1015,7 @@ async function begin(show = true, mode = "") {
     const body = JSON.stringify({ mode });
     let resp = await fetch("/api/rooms", { method: "POST", body });
     if (resp.status === 401) {
-      openAccount("Jonli dars uchun hisobingizga kiring.", () => begin(show));
+      openAccount("Jonli dars uchun Telegram orqali kiring.", () => begin(show));
       return;
     }
     if (resp.status === 402) {

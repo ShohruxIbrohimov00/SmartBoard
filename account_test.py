@@ -1,113 +1,118 @@
-"""Run with app.py on loopback, both with the same DATABASE_URL. Use a test database."""
+"""Starts its own server. Needs DATABASE_URL of a test database."""
 
-import asyncio, json, os, secrets, subprocess, sys, urllib.error, urllib.request
+import asyncio, json, os, subprocess, sys
 from pathlib import Path
 
 import asyncpg, websockets
 
-HOST = os.getenv("BOARD_TEST", "127.0.0.1:8020")
+from testkit import Device, Telegram, launch_data, person, smartboard
 
 
-def address():
-    return "2001:db8::" + secrets.token_hex(2) + ":" + secrets.token_hex(2)
-
-
-class Device:
-    def __init__(self):
-        self.ip = address()
-        self.cookie = self.flags = ""
-
-    def call(self, path, data=None):
-        req = urllib.request.Request(
-            "http://" + HOST + "/api/" + path,
-            data=None if data is None else json.dumps(data).encode(),
-            headers={"X-Forwarded-For": self.ip, "Cookie": self.cookie},
-        )
-        try:
-            with urllib.request.urlopen(req) as r:
-                if r.headers["Set-Cookie"]:
-                    self.flags = r.headers["Set-Cookie"]
-                    self.cookie = self.flags.split(";")[0]
-                return json.load(r)
-        except urllib.error.HTTPError as e:
-            return e.code
-
-
-async def join(room, auth):
-    ws = await websockets.connect("ws://" + HOST + "/ws/" + room["rid"], proxy=None)
-    await ws.send(json.dumps(auth))
-    return ws
-
-
-async def main():
-    phone = "9" + "".join(secrets.choice("0123456789") for _ in range(8))
-    person = dict(login=phone, password="sinov-parol", name="Sinov Ustoz")
-    a = Device()
+def logins(tg, host):
+    who = person()
+    a = Device(host)
     assert a.call("rooms", {}) == 401
-    assert a.call("register", {**person, "login": "abc"}) == 400
-    assert a.call("register", {**person, "password": "qisqa"}) == 400
-    assert a.call("register", person) == {"ok": True}
+    t = a.call("telegram/start", {})
+    check = {"secret": t["secret"]}
+    assert a.call("telegram/check", check) == {"state": "wait"}
+    assert t["link"].startswith("https://t.me/sinov_bot?start=")
+    assert t["secret"] not in t["link"]
+    tg.approve(who, t["link"], t["number"])
+    assert a.call("telegram/check", check) == {"state": "ok"}
     assert "HttpOnly" in a.flags and "SameSite=lax" in a.flags
+    assert Device(host).call("telegram/check", check) == {"state": "old"}
     user = a.call("me")["user"]
-    assert user["login"] == "+998" + phone and user["active"], user
-    assert user["plan"] == "trial"
-    assert Device().call("register", person) == 409
+    assert user["telegram"] == who["id"] and user["active"] and user["plan"] == "trial"
 
-    b = Device()
-    assert b.call("login", {**person, "password": "xato"}) == 401
-    # The same number in another notation is the same account.
-    spaced = "+998 " + phone[:2] + " " + phone[2:]
-    assert b.call("login", {**person, "login": spaced}) == {"ok": True}
-    guess = Device()
-    tries = [guess.call("login", {**person, "password": "x"}) for _ in range(11)]
-    assert tries == [401] * 10 + [429], tries
-    print("Registration, login and guessing limit: ok")
+    # Someone who did not see the screen picks a wrong number.
+    b = Device(host)
+    t = b.call("telegram/start", {})
+    assert "bekor" in tg.approve(who, t["link"], "wrong")
+    assert b.call("telegram/check", {"secret": t["secret"]}) == {"state": "no"}
+    assert b.call("me")["user"] is None
+    assert "eskirgan" in tg.write(who, "/start " + t["link"].split("=")[1])["text"]
+    assert str(who["id"]) in tg.write(who, "/start")["text"]
+
+    who["first_name"] = "Yangi"
+    c = Device(host)
+    data = launch_data(who)
+    assert c.call("telegram/webapp", {"data": data.replace("Yangi", "Soxta")}) == 401
+    assert c.call("telegram/webapp", {"data": launch_data(who, "2:other")}) == 401
+    assert c.call("telegram/webapp", {"data": launch_data(who, age=7200)}) == 401
+    assert c.call("telegram/webapp", {"data": data}) == {"ok": True}
+    again = c.call("me")["user"]
+    assert again["id"] == user["id"] and again["until"] == user["until"]
+    assert again["name"] == "Yangi Ustoz"
+
+    d = Device(host)
+    many = [d.call("telegram/start", {}) for _ in range(41)]
+    assert many[39] != 429 and many[40] == 429
+    print("Telegram login, Mini App and limits: ok")
+    return who, a, c
+
+
+async def lessons(host, a, b):
+    async def join(room):
+        ws = await websockets.connect(f"ws://{host}/ws/{room['rid']}", proxy=None)
+        await ws.send(json.dumps({"key": room["key"]}))
+        return ws
 
     first = a.call("rooms", {})
-    host = await join(first, {"key": first["key"]})
-    assert "ready" in await host.recv()
+    one = await join(first)
+    assert "ready" in await one.recv()
     assert b.call("rooms", {}) == 409
     again = b.call("rooms", {"mode": "resume"})
     assert again["rid"] == first["rid"] and again["key"] != first["key"]
-    old = await join(first, {"key": first["key"]})
+    old = await join(first)
     await old.wait_closed()
     assert old.close_code == 4403
-    second = await join(again, {"key": again["key"]})
-    assert "ready" in await second.recv()
-    await host.wait_closed()
-    assert host.close_code == 4409
-    fresh = b.call("rooms", {"mode": "new"})
-    assert fresh["rid"] != first["rid"]
-    await second.wait_closed()
-    assert second.close_code == 4410
+    two = await join(again)
+    assert "ready" in await two.recv()
+    await one.wait_closed()
+    assert one.close_code == 4409
+    assert b.call("rooms", {"mode": "new"})["rid"] != first["rid"]
+    await two.wait_closed()
+    assert two.close_code == 4410
     print("One open lesson per account, resume and replace: ok")
 
+
+async def subscription(who, a):
     db = await asyncpg.connect(os.environ["DATABASE_URL"])
-    await db.execute(
-        "update users set paid_until = now() - interval '1 day' where login = $1",
-        user["login"],
-    )
-    assert a.call("rooms", {"mode": "new"}) == 402
-    assert a.call("me")["user"]["active"] is False
-    subprocess.run(
-        [sys.executable, Path(__file__).parent / "manage.py", "grant", phone, "30"],
-        check=True,
-        stdout=subprocess.DEVNULL,
-    )
-    assert isinstance(a.call("rooms", {"mode": "new"}), dict)
+    tid = who["id"]
+
+    async def expire():
+        await db.execute(
+            """update users set paid_until = now() - interval '1 day'
+               where telegram_id = $1""",
+            tid,
+        )
+
+    for name in (str(tid), "@" + who["username"].upper()):
+        await expire()
+        assert a.call("rooms", {"mode": "new"}) == 402
+        assert a.call("books", {"title": "x"}) == 402
+        assert a.call("me")["user"]["active"] is False
+        subprocess.run(
+            [sys.executable, Path(__file__).parent / "manage.py", "grant", name, "30"],
+            check=True,
+            stdout=subprocess.DEVNULL,
+        )
+        assert isinstance(a.call("rooms", {"mode": "new"}), dict)
     left = await db.fetchval(
-        "select extract(day from paid_until - now()) from users where login = $1",
-        user["login"],
+        "select extract(day from paid_until - now()) from users where telegram_id = $1",
+        tid,
     )
     assert left == 29, left
-    stored = await db.fetchval("select password from users where login = $1", user["login"])
-    assert person["password"] not in stored
     assert a.call("logout", {}) == {"ok": True}
     assert a.call("rooms", {}) == 401
-    await db.execute("delete from users where login = $1", user["login"])
+    await db.execute("delete from users where telegram_id = $1", tid)
     await db.close()
     print("Expired subscription, grant and logout: ok")
 
 
 if __name__ == "__main__":
-    asyncio.run(asyncio.wait_for(main(), 40))
+    tg = Telegram()
+    with smartboard(tg) as (host, _):
+        who, a, b = logins(tg, host)
+        asyncio.run(asyncio.wait_for(lessons(host, a, b), 20))
+        asyncio.run(asyncio.wait_for(subscription(who, a), 20))

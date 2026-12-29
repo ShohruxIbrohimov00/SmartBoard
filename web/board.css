@@ -1711,3 +1711,39 @@ body:not(.watch, .student) #solidLayer .editing {
   margin-top: 10px;
   font-size: 12px !important;
 }
+
+#telegramNumber {
+  display: block;
+  text-align: center;
+  font-size: 46px;
+  line-height: 1.1;
+  letter-spacing: 4px;
+}
+#telegramLink {
+  display: block;
+  text-align: center;
+  text-decoration: none;
+  padding: 12px;
+  border-radius: 10px;
+  background: var(--blue);
+  color: white;
+}
+#telegramRetry,
+#profile button {
+  width: 100%;
+  margin-top: 10px;
+}
+#bookList {
+  max-height: 46vh;
+  overflow: auto;
+  margin-top: 12px;
+}
+#bookList .row {
+  margin-bottom: 6px;
+}
+#bookList .bookName {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
