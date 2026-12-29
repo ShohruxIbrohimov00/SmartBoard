@@ -242,9 +242,15 @@ function render(n = pageNo, total = pages.length) {
   $("#counter").textContent = n + 1 + " / " + total;
   refreshButtons();
 }
+const strokeID = () => assetID().slice(0, 10);
+// Notebooks from older versions have strokes without ids.
+function nameStrokes(ink) {
+  for (const s of ink) s.id ??= strokeID();
+}
 // Server refuses pages over 6,000,000 characters. Leave room for the envelope.
 const PAGE_LIMIT = 5900000;
-let fullWarned = 0;
+let fullWarned = 0,
+  clipped = null; // This page is only partly on the server.
 function warnFull() {
   if (Date.now() - fullWarned < 8000) return;
   fullWarned = Date.now();
@@ -261,6 +267,8 @@ function publish() {
     total: pages.length,
     focus: focusRange(),
   };
+  nameStrokes(m.ink);
+  clipped = null;
   let raw = JSON.stringify(m);
   if (raw.length > PAGE_LIMIT) {
     // Send what fits. Everything stays in the teacher's own notebook.
@@ -272,10 +280,68 @@ function publish() {
       n++;
     }
     raw = JSON.stringify({ ...m, ink: m.ink.slice(0, n) });
+    clipped = page().ink;
     warnFull();
   }
   ws.send(raw);
   uploadAsset(page());
+}
+// Send what differs from an earlier state instead of the whole page.
+function sendChanges(before) {
+  if (!online || ws?.readyState !== 1) return;
+  const now = page(),
+    same = (k) => JSON.stringify(before[k]) === JSON.stringify(now[k]);
+  const known = ["ink", "solids", "view", "focus"];
+  const others = Object.keys({ ...before, ...now }).filter(
+    (k) => !known.includes(k),
+  );
+  if (clipped || !others.every(same)) return publish();
+  nameStrokes(now.ink);
+  const was = new Set(before.ink.map((s) => s.id)),
+    is = new Set(now.ink.map((s) => s.id));
+  const del = before.ink.filter((s) => !is.has(s.id)).map((s) => s.id),
+    add = [];
+  now.ink.forEach((s, i) => {
+    if (!was.has(s.id)) add.push({ i, s });
+  });
+  const kept = before.ink.filter((s) => is.has(s.id)),
+    stays = now.ink.filter((s) => was.has(s.id));
+  // Ids and order must line up, or the students' copy would drift.
+  if (
+    was.size !== before.ink.length ||
+    is.size !== now.ink.length ||
+    kept.some((s, i) => s.id !== stays[i].id)
+  )
+    return publish();
+  if (del.length || add.length) {
+    const raw = JSON.stringify({ t: "edit", n: pageNo, del, add });
+    if (raw.length > PAGE_LIMIT) return publish();
+    ws.send(raw);
+  }
+  if ((before.solids?.length || now.solids?.length) && !same("solids"))
+    send({ t: "solids", n: pageNo, solids: now.solids || [] });
+  if (!same("view"))
+    send({ t: "view", aid: now.aid, view: now.view || [1, 0.5, 0.5] });
+}
+function applyEdit({ del, add }) {
+  const ink = page().ink,
+    root = $("#strokes"),
+    gone = new Set(del);
+  for (let i = ink.length - 1; i >= 0; i--)
+    if (gone.has(ink[i].id)) {
+      ink.splice(i, 1);
+      root.children[i].remove();
+    }
+  for (const { i, s } of add) {
+    const next = root.children[i] || null;
+    ink.splice(i, 0, s);
+    root.insertBefore(shape(s, root), next);
+  }
+}
+function syncFrom(before) {
+  render();
+  scheduleSave();
+  sendChanges(before);
 }
 function sync() {
   render();
@@ -304,16 +370,18 @@ function changePage(n) {
 }
 $("#undo").onclick = () => {
   if (undo.length) {
-    redo.push(snapshot());
+    const before = snapshot();
+    redo.push(before);
     pages[pageNo] = undo.pop();
-    sync();
+    syncFrom(before);
   }
 };
 $("#redo").onclick = () => {
   if (redo.length) {
-    undo.push(snapshot());
+    const before = snapshot();
+    undo.push(before);
     pages[pageNo] = redo.pop();
-    sync();
+    syncFrom(before);
   }
 };
 $("#prev").onclick = () => changePage(pageNo - 1);
@@ -329,10 +397,11 @@ $("#gridOn").onchange = (e) => {
   sync();
 };
 $("#clear").onclick = () => {
+  const before = snapshot();
   remember();
   page().ink = [];
   page().solids = [];
-  sync();
+  syncFrom(before);
   $("#menu").close();
 };
 $("#newBoard").onclick = () => {
@@ -357,7 +426,10 @@ function addPoint(e, inverse = board.getScreenCTM().inverse()) {
       const n = g.children[i];
       if (!(n.dataset.pressure ? n.isPointInFill(p) : n.isPointInStroke(p)))
         continue;
-      if (!draft.hit) remember();
+      if (!draft.hit) {
+        draft.before = snapshot();
+        remember();
+      }
       draft.hit = true;
       n.remove();
       page().ink.splice(i, 1);
@@ -482,11 +554,15 @@ if (!pupil) {
         pointer = null;
         $("#temp").replaceChildren();
         if (s.k === "erase") {
-          if (s.hit) sync();
-          else refreshButtons();
+          if (s.hit) {
+            sendChanges(s.before);
+            scheduleSave();
+          }
+          refreshButtons();
           return;
         }
         remember();
+        s.id = strokeID();
         page().ink.push(s);
         shape(s, $("#strokes"));
         send({ t: "stroke", s });
@@ -729,7 +805,9 @@ function handle(m) {
       applyView();
       break;
     case "full":
+      clipped = page().ink;
       warnFull();
+      if (m.resync) publish();
       break;
     case "ready":
       online = true;
@@ -774,6 +852,11 @@ function handle(m) {
       $("#hint").hidden = true;
       $("#temp").replaceChildren();
       shape(preview, $("#temp"));
+      break;
+    case "edit":
+      if (page().n !== m.n) break;
+      applyEdit(m);
+      refreshButtons();
       break;
     case "stroke":
       preview = null;
@@ -908,7 +991,13 @@ function invite() {
   $("#copy").textContent = "Havolani nusxalash";
   $("#share").showModal();
 }
-async function begin(show = true) {
+function resumeRoom(r) {
+  room = r;
+  ended = false;
+  rememberRoom(room);
+  inviteLabel();
+}
+async function begin(show = true, mode = "") {
   if (location.protocol === "file:") {
     toast("Jonli dars uchun SmartBoard serverini ishga tushiring.");
     return;
@@ -918,25 +1007,43 @@ async function begin(show = true) {
     return;
   }
   if ($("#invite").disabled) return;
-  const previous = lastRoom();
+  const previous = !mode && lastRoom();
   if (previous) {
-    room = previous;
-    ended = false;
-    rememberRoom(room);
-    inviteLabel();
+    resumeRoom(previous);
     await restored;
     connect();
     return;
   }
   $("#invite").disabled = true;
   try {
-    let resp = await fetch("/api/rooms", { method: "POST" });
+    const body = JSON.stringify({ mode });
+    let resp = await fetch("/api/rooms", { method: "POST", body });
+    if (resp.status === 401) {
+      openAccount("Jonli dars uchun hisobingizga kiring.", () => begin(show));
+      return;
+    }
+    if (resp.status === 402) {
+      await loadAccount();
+      openAccount();
+      return;
+    }
+    if (resp.status === 409) {
+      const next = confirm(
+        "Tugatilmagan darsingiz bor. Uni shu qurilmada davom ettirasizmi?",
+      )
+        ? "resume"
+        : confirm("Eski dars tugatilib, yangisi boshlansinmi?") && "new";
+      $("#invite").disabled = false;
+      if (next) await begin(show, next);
+      return;
+    }
     if (resp.status === 403) {
       const pin = prompt("Ustoz uchun kirish kodi");
       if (!pin) return;
       resp = await fetch("/api/rooms", {
         method: "POST",
         headers: { "X-Pin": pin },
+        body,
       });
     }
     if (!resp.ok)
@@ -947,10 +1054,7 @@ async function begin(show = true) {
           503: "Server band. Birozdan keyin urining.",
         }[resp.status] || "Xona yaratilmadi",
       );
-    room = { ...(await resp.json()), start: Date.now() };
-    ended = false;
-    rememberRoom(room);
-    inviteLabel();
+    resumeRoom({ ...(await resp.json()), start: Date.now() });
     connect();
     if (show) invite();
   } catch (e) {
@@ -1021,6 +1125,7 @@ if (pupil) {
   }
 } else {
   inviteLabel();
+  if (location.protocol !== "file:") setupAccount();
   if (room) restored.then(connect);
 }
 setInterval(() => {

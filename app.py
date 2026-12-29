@@ -20,23 +20,49 @@ log = logging.getLogger("smartboard")
 
 @asynccontextmanager
 async def lifespan(_):
-    if not PIN:
+    await accounts.start()
+    if not PIN and not accounts.pool:
         log.warning("BOARD_PIN is not set: anyone who can reach this server can teach")
+    await asyncio.to_thread(purge_files)
     task = asyncio.create_task(housekeeping())
     yield
     task.cancel()
+    await accounts.stop()
 
 
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
 web = Path(__file__).parent / "web"
 app.mount("/web", StaticFiles(directory=web))
 rooms = {}
-from channels import register
+import accounts
+from channels import drop_files, purge_files, register, stored_files
 
-register(app, rooms)
+
+async def find(rid):
+    """The room in memory, or one that was open before a server restart."""
+    room = rooms.get(rid)
+    if room:
+        return room
+    row = await accounts.find_room(rid)
+    if not row:
+        return rooms.get(rid)
+    if rid not in rooms and len(rooms) >= MAX_ROOMS:
+        raise HTTPException(503)
+    files = await asyncio.to_thread(stored_files, rid)
+    # Another connection may have restored it meanwhile.
+    if rid not in rooms:
+        room = rooms[rid] = Room(rid, row["key"])
+        room.locked = row["locked"]
+        room.assets = files
+        room.used = True
+        log.info("room %s restored", rid[:6])
+    return rooms[rid]
+
+
+register(app, find)
 LIMIT = 200
 PIN = os.getenv("BOARD_PIN", "")
-MAX_ROOMS = 100
+MAX_ROOMS = int(os.getenv("MAX_ROOMS", "100"))
 PAGE_LIMIT = 6_000_000
 # Teachers in one school often share an address, so this is per address, not per person.
 ROOMS_PER_IP = int(os.getenv("ROOMS_PER_IP", "20"))
@@ -70,32 +96,51 @@ class Throttle:
 
 creations = Throttle(ROOMS_PER_IP)
 failures = Throttle(PIN_TRIES)
+throttles = [creations, failures, *accounts.register(app, Throttle)]
 
 
-def sweep():
+async def close_room(rid):
+    """Ends the lesson for everybody and forgets its files."""
+    room = rooms.pop(rid, None)
+    if room:
+        room.ended = True
+        for peer in [room.host, *room.viewers]:
+            if peer:
+                asyncio.create_task(peer.ws.close(4410))
+    try:
+        await accounts.end_room(rid)
+    except Exception:
+        log.exception("room %s could not be marked as ended", rid[:6])
+    await asyncio.to_thread(drop_files, rid)
+    log.info("room %s ended", rid[:6])
+
+
+async def sweep():
     now = time.monotonic()
     for rid, r in list(rooms.items()):
         if r.host or r.viewers:
             continue
         # A room no teacher ever entered is dropped quickly. Others wait for a return.
         if now - r.last > (3600 if r.used else 120):
-            rooms.pop(rid, None)
-            log.info("room %s expired", rid[:6])
+            await close_room(rid)
 
 
 async def housekeeping():
     while True:
         await asyncio.sleep(60)
         try:
-            sweep()
-            creations.prune()
-            failures.prune()
+            await sweep()
+            for t in throttles:
+                t.prune()
+            await accounts.touch_rooms(
+                [k for k, r in rooms.items() if r.host or r.viewers]
+            )
             if rooms:
                 log.info(
                     "rooms=%d viewers=%d assets_mb=%d",
                     len(rooms),
                     sum(len(r.viewers) for r in rooms.values()),
-                    sum(len(a[0]) for r in rooms.values() for a in r.assets.values())
+                    sum(a[0] for r in rooms.values() for a in r.assets.values())
                     // 1024**2,
                 )
         except Exception:
@@ -104,7 +149,9 @@ async def housekeeping():
 
 @app.get("/health")
 async def health():
-    return {"ok": True}
+    if not accounts.pool:
+        return {"ok": True}
+    return {"ok": True, "db": await accounts.healthy()}
 
 
 @app.get("/sw.js")
@@ -164,8 +211,9 @@ class Peer:
 
 
 class Room:
-    def __init__(self):
-        self.key = secrets.token_urlsafe(32)
+    def __init__(self, rid, key):
+        self.rid = rid
+        self.key = key  # SHA-256 of the teacher's key
         self.host = None
         self.viewers = set()
         self.board = None
@@ -179,6 +227,30 @@ class Room:
         self.messages = []
         self.ended = False
         self.used = False
+
+    def owns(self, key):
+        return secrets.compare_digest(accounts.digest(str(key)), self.key)
+
+    def edit(self, m, raw):
+        """Remove strokes by id, then insert others at their final positions."""
+        ink = self.board["ink"]
+        gone = set(m.get("del", []))
+        added = m.get("add", [])
+        if not all(isinstance(a["i"], int) and isinstance(a["s"], dict) for a in added):
+            raise ValueError()
+        kept = [s for s in ink if s.get("id") not in gone]
+        size = self.size + sum(len(encode(a["s"])) for a in added)
+        if len(kept) != len(ink):
+            size -= sum(len(encode(s)) for s in ink if s.get("id") in gone)
+        if size > PAGE_LIMIT or len(kept) + len(added) > 20000:
+            # The teacher's page answers with as much of the page as fits.
+            self.host.send('{"t":"full","resync":true}')
+            return
+        for a in added:
+            kept.insert(max(0, a["i"]), a["s"])
+        self.board["ink"] = kept
+        self.size = size
+        self.cast(raw)
 
     def cast(self, msg, lossy=False):
         for peer in self.viewers:
@@ -233,6 +305,10 @@ class Room:
 
     def apply(self, m, raw):
         kind = m["t"]
+        if kind == "edit":
+            if self.board and m.get("n") == self.board.get("n"):
+                self.edit(m, raw)
+            return
         if kind == "focus" and self.board:
             if m.get("n") == self.board.get("n"):
                 self.board["focus"] = m["focus"]
@@ -276,6 +352,7 @@ class Room:
             return
         if kind == "lock":
             self.locked = bool(m["on"])
+            asyncio.create_task(save_lock(self))
             self.cast(self.state())
             self.host.send(self.state())
             return
@@ -332,32 +409,58 @@ class Room:
         self.cast(raw)
 
 
+async def save_lock(room):
+    try:
+        await accounts.lock_room(room.rid, room.locked)
+    except Exception:
+        log.exception("chat lock was not saved")
+
+
 @app.post("/api/rooms")
 async def create(request: Request, x_pin: str = Header(default="")):
+    # Read the body even when refusing. An unread one can reset the connection.
+    options = await accounts.body(request)
     ip = request.client.host if request.client else "?"
     if failures.blocked(ip) or creations.blocked(ip):
         log.warning("room creation throttled")
         raise HTTPException(429)
-    if PIN and not secrets.compare_digest(PIN.encode(), x_pin.encode()):
+    user = None
+    if accounts.pool:
+        user = await accounts.current(request)
+        if not user:
+            raise HTTPException(401)
+        if not user["active"]:
+            raise HTTPException(402)
+    elif PIN and not secrets.compare_digest(PIN.encode(), x_pin.encode()):
         # The page first asks without a code. Only a wrong code counts as a try.
         if x_pin:
             failures.hit(ip)
             log.warning("wrong teacher code")
         raise HTTPException(403)
-    sweep()
+    await sweep()
     if len(rooms) >= MAX_ROOMS:
         log.error("room limit reached")
         raise HTTPException(503)
-    creations.hit(ip)
     rid = secrets.token_urlsafe(16)
-    room = rooms[rid] = Room()
+    key = secrets.token_urlsafe(32)
+    if user:
+        mode = options.get("mode")
+        new = rid
+        rid, old = await accounts.claim_room(user["id"], rid, key, mode)
+        for k in old:
+            await close_room(k)
+        if rid != new:
+            if rid in rooms:
+                rooms[rid].key = accounts.digest(key)
+            return dict(rid=rid, key=key)
+    creations.hit(ip)
+    rooms[rid] = Room(rid, accounts.digest(key))
     log.info("room %s created", rid[:6])
-    return dict(rid=rid, key=room.key)
+    return dict(rid=rid, key=key)
 
 
 @app.websocket("/ws/{rid}")
 async def live(ws: WebSocket, rid: str):
-    room = rooms.get(rid)
     origin = ws.headers.get("origin")
     if origin and origin not in [
         "http://" + ws.headers["host"],
@@ -366,6 +469,12 @@ async def live(ws: WebSocket, rid: str):
         await ws.close()
         return
     await ws.accept()
+    try:
+        room = await find(rid)
+    except Exception:
+        # Database trouble is temporary, so let the page retry.
+        log.exception("room lookup failed")
+        return await ws.close(1013)
     if not room or room.ended:
         return await ws.close(4404)
     peer = Peer(ws)
@@ -376,7 +485,7 @@ async def live(ws: WebSocket, rid: str):
             return await ws.close(4404)
         key = auth.get("key")
         if key is not None:
-            if key != room.key:
+            if not room.owns(key):
                 return await ws.close(4403)
             previous = room.host
             room.host = peer
@@ -432,12 +541,7 @@ async def live(ws: WebSocket, rid: str):
                         continue
                     m = json.loads(raw)
                     if m.get("t") == "end":
-                        room.ended = True
-                        log.info("room %s ended", rid[:6])
-                        rooms.pop(rid, None)
-                        for viewer in list(room.viewers):
-                            asyncio.create_task(viewer.ws.close(4410))
-                        await ws.close(4410)
+                        await close_room(rid)
                         break
                     try:
                         room.apply(m, raw)

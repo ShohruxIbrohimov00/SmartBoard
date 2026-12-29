@@ -63,6 +63,35 @@ async def lesson():
     print("Full page, bad message and teacher return: ok")
 
 
+async def edits():
+    room = post(address())
+    url = "ws://" + HOST + "/ws/" + room["rid"]
+    line = lambda i: dict(id=str(i), k="pen", c="#112233", w=5, p=[i, i, 9, 9])
+    async with websockets.connect(url, proxy=None) as h:
+        await h.send(json.dumps({"key": room["key"]}))
+        await until(h, "ready")
+        ink = [line(i) for i in range(5)]
+        await h.send(json.dumps(dict(t="page", n=0, total=1, ink=ink)))
+        # The final order is 7 0 2 4 8. An edit for another page is ignored.
+        add = [dict(i=0, s=line(7)), dict(i=4, s=line(8))]
+        await h.send(json.dumps(dict(t="edit", n=0, add=add, **{"del": ["1", "3"]})))
+        await h.send(json.dumps(dict(t="edit", n=9, add=[], **{"del": ["0"]})))
+        # Two of these do not fit on one page. The second is refused as a whole.
+        for i in (5, 6):
+            huge = [dict(i=i, s={**line(i + 4), "p": [1234.25] * 400000})]
+            await h.send(json.dumps(dict(t="edit", n=0, add=huge, **{"del": []})))
+        assert (await until(h, "full"))["resync"] is True
+        async with websockets.connect(
+            url, proxy=None, max_size=None
+        ) as late:
+            await late.send('{"name":"late"}')
+            got = [s["id"] for s in (await until(late, "page"))["ink"]]
+        assert got == ["7", "0", "2", "4", "8", "9"], got
+        await h.send('{"t":"end"}')
+        await h.wait_closed()
+    print("Stroke edits: ok")
+
+
 def limits():
     ip = address()
     made = [post(ip) for _ in range(21)]
@@ -80,9 +109,9 @@ def expiry():
     now = time.monotonic()
     cases = [(False, 100, True), (False, 130, False), (True, 3500, True), (True, 3700, False)]
     for i, (used, age, _) in enumerate(cases):
-        r = app.rooms[str(i)] = app.Room()
+        r = app.rooms[str(i)] = app.Room(str(i), "")
         r.used, r.last = used, now - age
-    app.sweep()
+    asyncio.run(app.sweep())
     assert [str(i) in app.rooms for i in range(4)] == [c[2] for c in cases]
     print("Empty room expiry: ok")
 
@@ -91,3 +120,4 @@ if __name__ == "__main__":
     expiry()
     limits()
     asyncio.run(asyncio.wait_for(lesson(), 40))
+    asyncio.run(asyncio.wait_for(edits(), 20))

@@ -41,6 +41,7 @@
         >
           <i data-i="eye"></i><span>O‘quvchi ko‘rinishi</span>
         </button>
+        <button id="accountButton" class="master" hidden><span></span></button>
         <button id="invite" class="blue master">
           <i data-i="link"></i><span>Jonli dars</span>
         </button>
@@ -535,6 +536,51 @@
       <button id="clear">Sahifani tozalash</button>
       <button id="newBoard" class="danger">Yangi daftar ochish</button>
     </dialog>
+    <dialog id="account" aria-labelledby="accountTitle">
+      <div class="row">
+        <strong id="accountTitle"></strong>
+        <div class="sp"></div>
+        <button
+          aria-label="Yopish"
+          data-i="close"
+          onclick="this.closest('dialog').close()"
+        ></button>
+      </div>
+      <p id="accountNote" role="alert"></p>
+      <form id="accountForm">
+        <input
+          id="fullName"
+          maxlength="60"
+          autocomplete="name"
+          placeholder="Ism va familiya"
+          aria-label="Ism va familiya"
+        />
+        <input
+          id="login"
+          required
+          maxlength="120"
+          autocomplete="username"
+          placeholder="Telefon raqam yoki email"
+          aria-label="Telefon raqam yoki email"
+        />
+        <input
+          id="password"
+          type="password"
+          required
+          maxlength="200"
+          placeholder="Parol"
+          aria-label="Parol"
+        />
+        <button id="enter" class="blue"></button>
+        <button id="swap" type="button"></button>
+      </form>
+      <div id="profile">
+        <p id="login2"></p>
+        <p id="plan"></p>
+        <p id="contact"></p>
+        <button id="logout">Hisobdan chiqish</button>
+      </div>
+    </dialog>
     <dialog id="share">
       <div class="row">
         <strong>O‘quvchi havolasi</strong>
@@ -584,6 +630,7 @@
     <script src="/web/spacemath.js"></script>
     <script src="/web/geometry.js"></script>
     <script src="/web/tablet.js"></script>
+    <script src="/web/account.js"></script>
     <script src="/web/board.js"></script>
   </body>
 </html>

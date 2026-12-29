@@ -58,7 +58,7 @@ python3 -m venv .venv
 
 ## Haqiqiy planshet va telefonlar
 
-Boshqa qurilmalar uchun domen, HTTPS va WebSocket proksisi kerak. Ustoz kodini BOARD_PIN muhit o‘zgaruvchisida belgilang. Bu kod faqat yangi xona ochishni cheklaydi. O‘quvchi havolasini olgan har kim istalgan ism bilan kira oladi. Haqiqiy pullik kurs uchun foydalanuvchi hisobi, obuna, darsga kirish huquqi va serverdagi doimiy saqlashni alohida joriy qilish kerak.
+Boshqa qurilmalar uchun domen, HTTPS va WebSocket proksisi kerak. Ustoz kodini BOARD_PIN muhit o‘zgaruvchisida belgilang. Bu kod faqat yangi xona ochishni cheklaydi. O‘quvchi havolasini olgan har kim istalgan ism bilan kira oladi. Pullik xizmat uchun pastdagi «Ustoz hisoblari va obuna» bo‘limiga qarang.
 
 Bitta manzildan 10 daqiqada 20 tagacha xona ochiladi, ustoz kodini 10 marta xato kiritish mumkin. Bir maktabda ustozlar ko‘p bo‘lsa, ROOMS_PER_IP qiymatini oshiring. `/health` manzili server ishlayotganini bildiradi. Jurnal terminalga chiqadi, unda ism, xabar va kalitlar yo‘q.
 
@@ -73,9 +73,37 @@ doska.example.com {
 Ustoz ham domen orqali kirishi kerak. Proxy asl Host sarlavhasini saqlashi zarur. Tashqi darsdan avval mobil internetda ovozni tekshiring. Chrome yoki Edge tavsiya etiladi. iPad/Safari sinovdan o‘tmagan. Ovoz uchun AudioEncoder yoki AudioDecoder orqali Opus qo‘llovi zarur. Telefon ekranini ochiq tuting.
 
 
+## Ustoz hisoblari va obuna
+
+DATABASE_URL berilmasa hisoblar o‘chiq, SmartBoard avvalgidek BOARD_PIN bilan ishlaydi. Berilsa, jonli dars ochish uchun ustoz hisobi va faol obuna kerak bo‘ladi, BOARD_PIN ishlatilmaydi. O‘quvchiga hisob kerak emas. Doskaning o‘zi hisobsiz ham ishlaydi.
+
+```powershell
+$env:DATABASE_URL = "postgresql://smartboard:PAROL@127.0.0.1:5432/smartboard"
+.\.venv\Scripts\python.exe app.py
+```
+
+Baza va foydalanuvchini oldindan yarating. Jadvallarni server birinchi ishga tushganda o‘zi yaratadi.
+
+| O‘zgaruvchi | Vazifasi | Odatda |
+|---|---|---|
+| TRIAL_DAYS | Yangi hisob uchun bepul kunlar | 14 |
+| SUPPORT_CONTACT | Hisob oynasida ko‘rinadigan aloqa | bo‘sh |
+| DATA_DIR | Dars fayllari papkasi | data |
+| MAX_ROOMS | Bir vaqtdagi darslar soni | 100 |
+
+To‘lov tizimi hali ulanmagan. Obunani qo‘lda uzaytirasiz.
+
+```text
+python manage.py list
+python manage.py grant 901234567 30 "Naqd to‘lov"
+python manage.py password 901234567
+```
+
+Bitta hisobda bir vaqtda bitta dars bo‘ladi. Boshqa qurilmada ochilsa, ustoz darsni o‘sha yerda davom ettirishi yoki yangisini boshlashi mumkin. Daftar qurilmada saqlanadi va boshqa qurilmaga o‘tmaydi. Telefon raqam yoki email SMS yoki xat bilan tasdiqlanmaydi.
+
 ## Darsga qaytish va to‘lgan bet
 
-- Ustoz oynani yopib qo‘ysa, shu brauzerda SmartBoardni qayta ochib **Darsga qaytish** tugmasini bosadi. O‘quvchilar xonada kutib turadi. O‘quvchisiz bo‘sh xona ustoz chiqqach 1 soat saqlanadi. Server qayta ishga tushsa xona tiklanmaydi.
+- Ustoz oynani yopib qo‘ysa, shu brauzerda SmartBoardni qayta ochib **Darsga qaytish** tugmasini bosadi. O‘quvchilar xonada kutib turadi. O‘quvchisiz bo‘sh xona ustoz chiqqach 1 soat saqlanadi. PostgreSQL ulangan bo‘lsa, server qayta ishga tushganda ham dars o‘zi tiklanadi. Chat tarixi tiklanmaydi. Bazasiz rejimda xona yo‘qoladi.
 - Bir betdagi yozuvlar taxminan 6 MB dan oshsa, dars uzilmaydi. Yangi chiziqlar ustoz daftarida qoladi, lekin o‘quvchilarga ko‘rinmaydi va ogohlantirish chiqadi. Yangi varaq oching.
 
 ## Hujjatlar va yozuvlar
@@ -97,11 +125,12 @@ Ustoz ham domen orqali kirishi kerak. Proxy asl Host sarlavhasini saqlashi zarur
 
 ## Tekshiruvlar
 
-Server bitta jarayonda RAMda ishlaydi. Server qayta ishga tushsa yangi xona yarating. Ishlayotgan mahalliy serverga nisbatan ikkinchi terminalda shu Python muhitidan quyidagilarni bajaring.
+Server bitta jarayonda ishlaydi. Ishlayotgan mahalliy serverga nisbatan ikkinchi terminalda shu Python muhitidan quyidagilarni bajaring.
 
 - **python load_test.py** bilan 200 ulanish, 201-ulanishni rad etish, doska, 3D burilish va audio paketlar tekshiriladi.
 - **python video_test.py** bilan 200 virtual tinglovchi, alohida video kanallari va bitta tinglovchining kechikishiga moslashish tekshiriladi. Sintetik paketlardan foydalanadi. Bu 200 ta haqiqiy planshetda o‘tkazilgan sinov emas.
 - **python reliability_test.py** bilan xona limiti, to‘lgan bet, noto‘g‘ri xabar va ustozning qaytishi tekshiriladi. BOARD_PIN qo‘yilgan bo‘lsa, ikkala terminalda bir xil bo‘lsin.
+- **python account_test.py** bilan ro‘yxatdan o‘tish, kirish, obuna va bitta hisobda bitta dars qoidasi tekshiriladi. Server va test uchun bir xil DATABASE_URL kerak. Haqiqiy baza emas, sinov bazasidan foydalaning.
 - Real darsga chiqishdan oldin kamida ikkita mobil operator, planshet, tashqi kamera, 30 daqiqalik ovoz va sahifa o‘zgarishini sinash kerak. Hozirgi versiya mahalliy pilot uchun.
 
 ## Kutubxonalar

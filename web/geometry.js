@@ -177,6 +177,7 @@ function insertSolid(kind, color, sketch = null) {
     return;
   }
   finishSolid();
+  const before = snapshot();
   remember();
   const box = board.getBoundingClientRect(),
     frame = stage.getBoundingClientRect();
@@ -219,7 +220,7 @@ function insertSolid(kind, color, sketch = null) {
   drawSolids(a, $("#solidLayer"));
   selectSolid(a.solids.length - 1);
   if (sketch) {
-    publish();
+    sendChanges(before);
     toast("Kub tanildi. Eskizga qaytish uchun ↶ ni bosing.");
   } else send({ t: "solids", n: pageNo, solids: a.solids });
   refreshButtons();
