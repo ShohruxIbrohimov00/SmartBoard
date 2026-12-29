@@ -75,8 +75,7 @@ function clearWet() {
   if (!wet) return;
   if (wet.frames > 1 && wet.last - wet.first >= 750) {
     const fps = Math.round((1000 * (wet.frames - 1)) / (wet.last - wet.first));
-    $("#frameSample").textContent =
-      "Oxirgi uzun chiziq · " + fps + " kadr/s (doska yangilanishi)";
+    ui.set({ frameNote: "Oxirgi uzun chiziq: " + fps + " kadr/s" });
   }
   const { ctx } = wet;
   ctx.resetTransform();
@@ -212,7 +211,7 @@ function endPinch(tap) {
     sendFocus();
     if (!scrolling) syncScroll();
   } else if (tap && tabletPrefs.undo && performance.now() - old.time < 270)
-    $("#undo").click();
+    undoStep();
 }
 function startContact(e) {
   if (watching()) return;
@@ -412,48 +411,33 @@ function showLocal(ok) {
     hour: "2-digit",
     minute: "2-digit",
   });
-  $("#deviceSave").textContent = ok
-    ? "Qurilmada saqlandi · " + date
-    : "Saqlashni tekshiring";
-  const info = $("#savedLocal");
-  info.textContent = ok
-    ? navigator.onLine
-      ? ""
-      : "Oflayn · Saqlandi"
-    : "Saqlanmadi";
-  info.classList.toggle("error", !ok);
+  ui.set({
+    deviceSaved: ok ? "Qurilmada saqlandi " + date : "Saqlashni tekshiring",
+    saved: {
+      text: ok ? (navigator.onLine ? "" : "Oflayn. Saqlandi") : "Saqlanmadi",
+      error: !ok,
+    },
+  });
 }
-function setFingerUI() {
-  const b = $("#finger");
-  b.hidden = false;
-  icon(b.querySelector("i"), fingerInk ? "hand5" : "stylus");
-  b.querySelector("span").textContent = fingerInk ? "Barmoq" : "Stilus";
-  b.title = fingerInk
-    ? "Stilus va barmoq bilan yozish"
-    : "Faqat stilus bilan yozish";
-  b.setAttribute("aria-label", b.title + " · Sozlash");
-  for (const [id, on] of [
-    ["#touchMode", fingerInk],
-    ["#stylusMode", !fingerInk],
-  ]) {
-    $(id).classList.toggle("active", on);
-    $(id).setAttribute("aria-pressed", String(on));
-  }
-  $("#inputHint").textContent =
-    (fingerInk
-      ? "Barmoq yoki stilus bilan yozing. "
-      : tabletPrefs.palm === "strict"
-        ? "Bir barmoq varaqqa ta’sir qilmaydi. "
-        : "Bir barmoq bilan daftarni suring. ") +
-    "Ikki barmoq bilan sahifani suring yoki masshtabni o‘zgartiring.";
-  $("#pressureRow").classList.toggle("dim", !tabletPrefs.pressure);
-  $("#pressureLevel").disabled = !tabletPrefs.pressure;
+const TABLET_KEY = "smartboard.stylus.5";
+function tabletUI() {
+  ui.set({ tablet: { ...tabletPrefs, touch: fingerInk } });
+}
+function setTablet({ touch = fingerInk, ...prefs }) {
+  fingerInk = touch;
+  Object.assign(tabletPrefs, prefs);
+  tabletUI();
+  try {
+    localStorage.setItem(
+      TABLET_KEY,
+      JSON.stringify({ ...tabletPrefs, touch: fingerInk }),
+    );
+  } catch {}
 }
 function setupTablet() {
   if (pupil) return;
-  const key = "smartboard.stylus.5";
   try {
-    const a = JSON.parse(localStorage.getItem(key));
+    const a = JSON.parse(localStorage.getItem(TABLET_KEY));
     if (a) {
       tabletPrefs.pressure = a.pressure !== false;
       tabletPrefs.gain = limit(+a.gain || 3, 1, 5);
@@ -462,105 +446,13 @@ function setupTablet() {
       fingerInk = !!a.touch;
     }
   } catch {}
-  $("#palm").value = tabletPrefs.palm;
-  $("#usePressure").checked = tabletPrefs.pressure;
-  $("#pressureLevel").value = tabletPrefs.gain;
-  $("#tapUndo").checked = tabletPrefs.undo;
-  function update() {
-    Object.assign(tabletPrefs, {
-      pressure: $("#usePressure").checked,
-      gain: Number($("#pressureLevel").value),
-      palm: $("#palm").value,
-      undo: $("#tapUndo").checked,
-    });
-    setFingerUI();
-    try {
-      localStorage.setItem(
-        key,
-        JSON.stringify({ ...tabletPrefs, touch: fingerInk }),
-      );
-    } catch {}
-  }
-  for (const id of ["#palm", "#usePressure", "#pressureLevel", "#tapUndo"])
-    $(id).oninput = update;
-  $("#stylusMode").onclick = () => {
-    fingerInk = false;
-    update();
-  };
-  $("#touchMode").onclick = () => {
-    fingerInk = true;
-    update();
-  };
-  $("#finger").onclick = $("#tabletMenu").onclick = () => {
-    $("#menu").close();
-    $("#tablet").showModal();
-    setFingerUI();
-  };
-  $("#doneTablet").onclick = $("#closeTablet").onclick = () =>
-    $("#tablet").close();
-  const c = $("#trial"),
-    ctx = c.getContext("2d");
-  let last = null;
-  function probe(e) {
-    const isPen = e.pointerType === "pen",
-      q = isPen && e.pressure ? e.pressure : 0.5;
-    const allow = e.pointerType !== "touch" || (fingerInk && !largeContact(e));
-    const r = c.getBoundingClientRect(),
-      x = ((e.clientX - r.left) * c.width) / r.width,
-      y = ((e.clientY - r.top) * c.height) / r.height;
-    $("#probe").textContent = isPen
-      ? "Stilus · " + Math.round(e.pressure * 100) + "%"
-      : e.pointerType === "touch"
-        ? allow
-          ? "Barmoq"
-          : "Tegish bloklandi"
-        : "Sichqoncha";
-    $("#pressureGauge").value = isPen ? e.pressure : 0;
-    if (!allow) return;
-    $("#trialHint").hidden = true;
-    const w = penWidth(
-      {
-        w: 11,
-        gain: tabletPrefs.gain,
-        q: tabletPrefs.pressure && isPen ? [q * 100] : null,
-      },
-      0,
-    );
-    ctx.lineCap = "round";
-    ctx.strokeStyle = "#2654c8";
-    ctx.lineWidth = w;
-    ctx.beginPath();
-    ctx.moveTo(last?.x ?? x - 0.1, last?.y ?? y);
-    ctx.lineTo(x, y);
-    ctx.stroke();
-    last = { x, y, id: e.pointerId };
-  }
-  c.onpointerdown = (e) => {
-    e.preventDefault();
-    if (last && e.pointerType !== "pen") return;
-    last = null;
-    c.setPointerCapture(e.pointerId);
-    probe(e);
-  };
-  c.onpointermove = (e) => {
-    if (last?.id === e.pointerId) probe(e);
-  };
-  c.onlostpointercapture = (e) => {
-    if (last?.id === e.pointerId) last = null;
-  };
-  $("#wipeTrial").onclick = () => {
-    ctx.clearRect(0, 0, c.width, c.height);
-    $("#trialHint").hidden = false;
-    $("#probe").textContent = "Stilusni ekranga tekkizing";
-    $("#pressureGauge").value = 0;
-  };
+  tabletUI();
   window.addEventListener("offline", () => {
     save();
     toast("Internet uzildi. Daftarda ishlashni davom ettiring.");
   });
   window.addEventListener("online", () => {
-    if (!$("#savedLocal").classList.contains("error"))
-      $("#savedLocal").textContent = "";
+    if (!ui.state.saved.error) ui.set({ saved: { text: "", error: false } });
   });
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) save();

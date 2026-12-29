@@ -1,0 +1,213 @@
+import {
+  BookOpen,
+  ChevronLeft,
+  ChevronRight,
+  Hand,
+  LogOut,
+  MessageSquare,
+  Mic,
+  MicOff,
+  Minus,
+  Move,
+  PenLine,
+  Plus,
+  Rotate3d,
+  Users,
+  Video,
+  VideoOff,
+  type LucideIcon,
+} from "lucide-react";
+import type { ReactNode } from "react";
+import { Button, cn, IconButton, useUI } from "./kit";
+
+const group = "flex items-center rounded-2xl";
+function Pages() {
+  const n = useUI((s) => s.pageNo),
+    total = useUI((s) => s.total);
+  return (
+    <div id="pages" className={group}>
+      <Button id="book" size="sm" className="h-10 text-blue" onClick={openOrganizer}>
+        <BookOpen size={20} />
+        <span className="max-[1080px]:hidden">Varaqlar</span>
+      </Button>
+      <IconButton
+        id="prev"
+        icon={ChevronLeft}
+        label="Oldingi sahifa"
+        disabled={n === 0}
+        onClick={() => changePage(n - 1)}
+      />
+      <span id="counter" className="min-w-12 text-center text-sm tabular-nums max-[430px]:min-w-10">
+        {n + 1} / {total}
+      </span>
+      <IconButton
+        id="next"
+        icon={ChevronRight}
+        label="Keyingi sahifa"
+        disabled={n >= total - 1}
+        onClick={() => changePage(n + 1)}
+      />
+      <IconButton id="plus" look="soft" icon={Plus} label="Yangi sahifa" onClick={addPage} />
+    </div>
+  );
+}
+function Call({
+  icon: Icon,
+  text,
+  badge,
+  alert,
+  tone,
+  ...rest
+}: {
+  icon: LucideIcon;
+  text: string;
+  badge?: ReactNode;
+  alert?: boolean;
+  tone?: "danger";
+  id: string;
+  on?: boolean;
+  disabled?: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <Button
+      look={tone ?? "quiet"}
+      {...rest}
+      className="relative h-12 min-w-16 flex-col gap-0.5 px-2 text-[11.5px] leading-none max-[420px]:min-w-14 [@media(max-height:550px)]:h-10"
+    >
+      <Icon size={21} strokeWidth={1.8} />
+      {text}
+      {badge !== undefined && (
+        <b
+          className={cn(
+            "absolute top-0.5 left-1/2 ml-1.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1 text-[11px] font-semibold tabular-nums",
+            alert ? "bg-margin text-white" : "bg-wash text-blue",
+          )}
+        >
+          {badge}
+        </b>
+      )}
+    </Button>
+  );
+}
+function Calls() {
+  const cam = useUI((s) => s.camVisible),
+    sound = useUI((s) => s.sound),
+    soundBusy = useUI((s) => s.soundBusy),
+    students = useUI((s) => s.students),
+    unread = useUI((s) => s.unread),
+    panel = useUI((s) => s.panel);
+  const raised = students.filter((s) => s.hand).length;
+  return (
+    <div className={cn(group, "gap-1")}>
+      <Call id="camButton" icon={cam ? Video : VideoOff} text="Kamera" on={cam} onClick={openCamera} />
+      <Call
+        id="audio"
+        icon={sound ? Mic : MicOff}
+        text="Mikrofon"
+        on={sound}
+        disabled={soundBusy}
+        onClick={pressAudio}
+      />
+      <Call
+        id="members"
+        icon={raised ? Hand : Users}
+        text="Guruh"
+        on={panel === "members"}
+        badge={raised || students.length}
+        alert={raised > 0}
+        onClick={() => panelOpen("members")}
+      />
+      <Call
+        id="chat"
+        icon={MessageSquare}
+        text="Chat"
+        on={panel === "chat"}
+        badge={unread || undefined}
+        alert
+        onClick={() => panelOpen("chat")}
+      />
+      <Call id="end" icon={LogOut} text="Tugatish" tone="danger" onClick={endLesson} />
+    </div>
+  );
+}
+function View() {
+  const zoom = useUI((s) => s.zoom),
+    max = useUI((s) => s.maxZoom),
+    canPan = useUI((s) => s.canPan),
+    moving = useUI((s) => s.moving),
+    model = useUI((s) => s.model),
+    turning = useUI((s) => s.turning),
+    touch = useUI((s) => s.tablet.touch);
+  return (
+    <div className={cn(group, "justify-end")}>
+      {model && (
+        <IconButton
+          id="orbit"
+          icon={Rotate3d}
+          label="3D modelni aylantirish"
+          on={turning}
+          onClick={toggleTurning}
+        />
+      )}
+      <IconButton
+        id="less"
+        icon={Minus}
+        label="Kichraytirish"
+        className="max-[385px]:hidden"
+        disabled={zoom <= 1}
+        onClick={() => setZoom(zoom / 1.35)}
+      />
+      <Button
+        id="zoom"
+        size="sm"
+        className="h-10 w-14 px-0 tabular-nums max-[430px]:w-12"
+        title="Asl o‘lcham"
+        onClick={() => setZoom(1)}
+      >
+        {Math.round(zoom * 100)}%
+      </Button>
+      <IconButton
+        id="moreZoom"
+        icon={Plus}
+        label="Kattalashtirish"
+        className="max-[385px]:hidden"
+        disabled={zoom >= max}
+        onClick={() => setZoom(zoom * 1.35)}
+      />
+      <IconButton
+        id="pan"
+        icon={Move}
+        label="Sahifani surish"
+        className="max-[470px]:hidden"
+        on={moving}
+        disabled={!canPan}
+        onClick={toggleMoving}
+      />
+      <Button
+        id="finger"
+        size="sm"
+        className="ml-1 h-10 text-blue max-[420px]:px-2"
+        title={touch ? "Stilus va barmoq bilan yozish" : "Faqat stilus bilan yozish"}
+        onClick={() => {
+          finishSolid();
+          ui.open("tablet");
+        }}
+      >
+        {touch ? <Hand size={20} /> : <PenLine size={20} />}
+        <span className="max-[1080px]:hidden">{touch ? "Barmoq" : "Stilus"}</span>
+      </Button>
+    </div>
+  );
+}
+export function Footer() {
+  return (
+    <footer className="grid grid-cols-[1fr_auto_1fr] items-center gap-x-3 border-t border-line bg-white px-3 py-1.5 pb-[max(6px,env(safe-area-inset-bottom))] max-[830px]:grid-cols-[auto_auto] max-[830px]:justify-between max-[830px]:gap-y-1 max-[830px]:px-1.5 [@media(max-height:550px)]:py-0.5">
+      <Pages />
+      <div className="max-[830px]:order-last max-[830px]:col-span-2 max-[830px]:justify-self-center">
+        <Calls />
+      </div>
+      <View />
+    </footer>
+  );
+}

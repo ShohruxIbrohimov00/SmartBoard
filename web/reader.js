@@ -5,8 +5,8 @@ const fileURL = (id) => base + "files/" + id;
 function fillPicture(node, id) {
   node.setAttribute("href", fileURL(id));
 }
-let info,
-  current = null; // The open solution's mark.
+let info;
+const tell = (patch) => ui.set({ reader: { ...ui.state.reader, ...patch } });
 async function getPage(rev) {
   const r = await fetch(base + "pages/" + rev);
   if (!r.ok) throw Error(r.status);
@@ -48,7 +48,7 @@ function drawPage(node, a) {
   drawMarks({ ...a, notes: (a.notes || []).filter((o) => info.sheets[o.id]) }, marks, size);
   marks.onclick = (e) => {
     const id = e.target.closest("[data-note]")?.dataset.note;
-    if (id) openSolution(a.notes.find((o) => o.id === id));
+    if (id) ui.set({ solution: a.notes.find((o) => o.id === id) });
   };
   for (const g of svg.querySelectorAll("[data-solid]")) {
     const s = { ...a.solids[+g.dataset.solid] };
@@ -67,23 +67,24 @@ function drawPage(node, a) {
     g.onpointerup = g.onpointercancel = () => (last = null);
   }
 }
-async function openSolution(note) {
-  current = note.id;
-  $("#solutionTitle").textContent = "Yechim · " + note.label;
-  $("#solution").hidden = false;
-  const root = $("#answer");
+// Fills the window of a solution. Returns a function that forgets it.
+function fillSolution(root, note) {
+  let wanted = true;
   root.textContent = "Yuklanmoqda…";
-  try {
-    const a = await getPage(info.sheets[note.id]);
-    if (current !== note.id) return;
-    const node = el("div");
-    node.className = "page";
-    root.replaceChildren(node);
-    root.scrollTop = 0;
-    drawPage(node, a);
-  } catch {
-    if (current === note.id) root.textContent = "Yechim ochilmadi. Internetni tekshiring.";
-  }
+  getPage(info.sheets[note.id]).then(
+    (a) => {
+      if (!wanted) return;
+      const node = el("div");
+      node.className = "page";
+      root.replaceChildren(node);
+      root.scrollTop = 0;
+      drawPage(node, a);
+    },
+    () => {
+      if (wanted) root.textContent = "Yechim ochilmadi. Internetni tekshiring.";
+    },
+  );
+  return () => (wanted = false);
 }
 
 // Pages load as they come near and leave when far, so long books stay light.
@@ -142,59 +143,48 @@ function sharpen() {
   }, 250);
 }
 visualViewport?.addEventListener("resize", sharpen);
-addEventListener("scroll", sharpen, { passive: true });
-
-$("#shut").onclick = () => {
-  current = null;
-  $("#solution").hidden = true;
-};
-$("#big").onclick = () => $("#solution").classList.toggle("big");
-{
-  const bar = $("#bar"),
-    box = $("#solution");
-  let at = null;
-  bar.onpointerdown = (e) => {
-    if (e.target.closest("button") || box.classList.contains("big") || innerWidth <= 720)
-      return;
-    const r = box.getBoundingClientRect();
-    Object.assign(box.style, { width: r.width + "px", height: r.height + "px" });
-    bar.setPointerCapture(e.pointerId);
-    at = [e.clientX - r.left, e.clientY - r.top];
-  };
-  bar.onpointermove = (e) => {
-    if (!at) return;
-    Object.assign(box.style, {
-      inset: "auto",
-      left: limit(e.clientX - at[0], 0, innerWidth - 120) + "px",
-      top: limit(e.clientY - at[1], 0, innerHeight - 60) + "px",
-    });
-  };
-  bar.onpointerup = bar.onpointercancel = () => (at = null);
+addEventListener(
+  "scroll",
+  () => {
+    sharpen();
+    const middle = document
+      .elementFromPoint(innerWidth / 2, innerHeight / 2)
+      ?.closest("#book > .page");
+    if (middle) tell({ now: [...$("#book").children].indexOf(middle) + 1 });
+  },
+  { passive: true },
+);
+function goToPage(n) {
+  if (!info || n === ui.state.reader.now) return;
+  n = limit(n, 1, info.pages.length);
+  $("#book").children[n - 1].scrollIntoView();
+  tell({ now: n });
 }
-$("#jump").onchange = (e) =>
-  $("#book").children[limit(+e.target.value || 1, 1, info.pages.length) - 1]?.scrollIntoView();
 (async () => {
   try {
     const r = await fetch(base.slice(0, -1));
     if (!r.ok) {
-      $("#note").textContent =
-        {
-          402: "Daftar vaqtincha yopiq. Ustozingizga murojaat qiling.",
-          404: "Havola topilmadi yoki o‘chirilgan.",
-        }[r.status] || "Server band. Birozdan keyin urining.";
+      tell({
+        note:
+          {
+            402: "Daftar vaqtincha yopiq. Ustozingizga murojaat qiling.",
+            404: "Havola topilmadi yoki o‘chirilgan.",
+          }[r.status] || "Server band. Birozdan keyin urining.",
+      });
       return;
     }
     info = await r.json();
   } catch {
-    $("#note").textContent = "Internetni tekshirib, sahifani yangilang.";
+    tell({ note: "Internetni tekshirib, sahifani yangilang." });
     return;
   }
   document.title = info.title + " · SmartBoard";
-  $("#title").textContent = info.title;
-  $("#teacher").textContent = info.teacher;
-  $("#total").textContent = info.pages.length;
-  $("#jump").value = 1;
-  $("#note").hidden = true;
+  tell({
+    title: info.title,
+    teacher: info.teacher,
+    total: info.pages.length,
+    note: "",
+  });
   for (const rev of info.pages) {
     const node = el("div");
     node.className = "page";

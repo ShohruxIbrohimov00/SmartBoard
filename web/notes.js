@@ -294,7 +294,7 @@ function drawStill() {
     track.append(stillNode);
   } else $("#sheetBody").append(stillNode);
   const label = parent().notes?.find((o) => o.id === openNote)?.label ?? "";
-  $("#sheetTitle").textContent = "Yechim · " + label;
+  $("#sheetTitle").textContent = "Yechim " + label;
   placeSurfaces();
 }
 
@@ -312,7 +312,7 @@ function openSheet(id) {
   measure();
   if (s.box) revealBox(s);
   openHistory();
-  if (["lasso", "note", "laser"].includes(tool)) $("#tool-pen").click();
+  if (["lasso", "note", "laser"].includes(tool)) setTool("pen");
   showSurfaces();
   publish();
   scheduleSave();
@@ -369,18 +369,31 @@ function addNote(x, y) {
   sendNotes();
   openSheet(note.id);
 }
-function renameNote() {
+async function renameNote() {
   const note = parent().notes.find((o) => o.id === openNote);
-  const label = prompt("Misol raqami", note.label)?.trim().slice(0, 12);
+  const label = (
+    await ui.ask({ title: "Misol raqami", field: note.label, yes: "Saqlash" })
+  )
+    ?.trim()
+    .slice(0, 12);
   if (!label) return;
   note.label = label;
   drawStill();
   redrawMarks();
   sendNotes();
 }
-function deleteNote() {
-  if (!confirm("Metka va uning yechimi butunlay o‘chirilsinmi?")) return;
+async function deleteNote() {
   const id = openNote;
+  if (
+    !(await ui.ask({
+      title: "Yechim o‘chirilsinmi?",
+      text: "Metka va uning yechimi butunlay o‘chadi.",
+      yes: "O‘chirish",
+      danger: true,
+    })) ||
+    openNote !== id
+  )
+    return;
   closeSheet();
   parent().notes = parent().notes.filter((o) => o.id !== id);
   sheets.delete(id);

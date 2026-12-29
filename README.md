@@ -186,6 +186,20 @@ Server bitta jarayonda ishlaydi. Ishlayotgan mahalliy serverga nisbatan ikkinchi
 - **python account_test.py** bilan Telegram orqali kirish, obuna va bitta hisobda bitta dars qoidasi tekshiriladi. **python books_test.py** daftarlarni serverda saqlashni tekshiradi. Ikkalasi o‘z serverini va soxta Telegramni o‘zi ishga tushiradi, faqat DATABASE_URL kerak. Haqiqiy baza emas, sinov bazasini bering: books_test.py eski fayllarni tozalaydi.
 - Real darsga chiqishdan oldin kamida ikkita mobil operator, planshet, tashqi kamera, 30 daqiqalik ovoz va sahifa o‘zgarishini sinash kerak. Hozirgi versiya mahalliy pilot uchun.
 
+## Interfeys
+
+Tugmalar, oynalar, selectlar, daftarlar va o‘quvchi sahifasi `ui/` papkasida React, TypeScript, Tailwind va Radix bilan yozilgan. Siyoh, stilus va 3D chizish `web/*.js` da oddiy JavaScript bo‘lib qoldi. Ikkalasini `web/state.js` bog‘laydi: chizish qismi holatni `ui.set` bilan yozadi, React uni o‘qiydi va tugma bosilganda chizish funksiyasini chaqiradi. Savollar `await ui.ask(...)` orqali beriladi.
+
+`ui/` ichida biror narsa o‘zgarsa, qayta yig‘ing va `web/ui` ni ham Gitga qo‘shing:
+
+```bash
+cd ui
+npm install
+npm run build
+```
+
+Tayyor fayllar `web/ui` da turadi, shuning uchun serverga Node.js kerak emas. Yangi versiya chiqarganda `sw.js` dagi versiya raqamini oshiring, aks holda brauzerlarda eski interfeys qolishi mumkin.
+
 ## Kutubxonalar
 
 Serverga Node.js kerak emas. PDF.js 5.4.624, pdf-lib 1.17.1 va Three.js 0.188.0 hamda litsenziyalari web/vendor ichida. 3D modulni qayta yig‘ish uchun loyiha papkasida quyidagilarni bajaring.

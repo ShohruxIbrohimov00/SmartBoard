@@ -1,149 +1,34 @@
 "use strict";
 document.body.classList.toggle("student", pupil);
+// Buttons on the solution window. Everything else is drawn by the interface.
 const icons = {
-  stylus: "M4 15L16 3a2.8 2.8 0 0 1 4 4L8 19l-6 2zM14 5l4 4M4 15l4 4M13 21h9",
-  props: "M4 6h9m4 0h3M4 12h3m4 0h9M4 18h11m4 0h1M15 4v4M9 10v4M17 16v4",
-  hand5:
-    "M7 12V5a1.6 1.6 0 0 1 3.2 0v5V3a1.6 1.6 0 0 1 3.2 0v7-5a1.6 1.6 0 0 1 3.2 0v6-3a1.6 1.6 0 0 1 3.2 0v6c0 10-10 10-13 6l-5-7a1.7 1.7 0 0 1 2.5-2L7 14Z",
-  cube: "M3 6.5l9-5 9 5V17l-9 5-9-5ZM3 6.5l9 5 9-5M12 11.5V22",
-  turn: "M7 7C-2 10 2 17 12 17S26 10 17 7M8 13l4 4-4 4M12 3v10",
-  play: "M6 3l14 9-14 9z",
-  pause: "M8 4v16M16 4v16",
-  hiddenEdge: "M2 12h3m4 0h5m4 0h4M6 6l6-4 6 4v12l-6 4-6-4z",
-  trash: "M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7",
-  reset3: "M4 10a8 8 0 1 1 1 7M4 4v6h6",
-  eye: "M2 12Q12 -3 22 12Q12 27 2 12ZM15 12a3 3 0 1 1-6 0a3 3 0 1 1 6 0",
-  scroll: "M12 3v18M7 8l5-5 5 5M7 16l5 5 5-5",
-  cam: "M3 5h12v14H3z M15 10l6-4v12l-6-4",
-  book: "M3 4h7l2 2 2-2h7v15h-7l-2 2-2-2H3zM12 6v15",
-  import: "M14 3H4v18h16V9zM14 3v6h6M8 14h8m-4-4v8",
-  pan: "M12 2v20M2 12h20M9 5l3-3 3 3M9 19l3 3 3-3M5 9l-3 3 3 3M19 9l3 3-3 3",
-  link: "M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-2 2 M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l2-2",
-  full: "M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6",
-  more: "M5 12h.1m6.9 0h.1m6.9 0h.1",
   pen: "M3 21l5-1L21 7l-4-4L4 16zM14 6l4 4",
-  marker: "M18 2l4 4-11 12-6-5zM6 15l-3 4h6l1-2M3 22h15",
-  text: "M4 7V4h16v3M12 4v16M8 20h8",
-  note: "M12 22C5 14 4 12 4 9a8 8 0 0 1 16 0c0 3-1 5-8 13zM12 6v6M9 9h6",
-  share: "M12 3v12M8 7l4-4 4 4M5 12v9h14v-9",
-  lasso: "M8 17C-1 14 2 3 12 3s13 10 4 13c-4 1.500-9 .5-9 3 0 2 3 2 3 4",
-  laser: "M3 21l9-9M14 10h.1M14 3v3M21 10h-3M19 5l-2 2M9 5l2 2M19 15l-2-2",
-  erase: "M4 17l-2-2L14 3l8 8-10 10H8zM7 10l8 8m-4 3h11",
-  line: "M4 20L20 4",
-  rect: "M3 5h18v14H3z",
-  tri: "M12 3l10 17H2z",
-  circle: "M21 12a9 9 0 1 1-18 0a9 9 0 1 1 18 0",
-  undo: "M9 4L3 10l6 6M3 10h11a7 7 0 0 1 7 7v2",
-  redo: "M15 4l6 6-6 6m6-6H10a7 7 0 0 0-7 7v2",
-  image: "M3 3h18v18H3zM3 17l5-5 4 4 4-6 5 6M8 8h.1",
-  prev: "M15 6l-6 6 6 6",
-  next: "M9 6l6 6-6 6",
-  plus: "M12 5v14M5 12h14",
-  close: "M5 5l14 14M5 19L19 5",
-  mic: "M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0zM5 10v2a7 7 0 0 0 14 0v-2M12 19v3",
-  mute: "M3 3l18 18M9 5a3 3 0 0 1 6 0v6M9 9v3a3 3 0 0 0 4 3M5 10v2a7 7 0 0 0 12 5M19 13v-3M12 19v3",
-  users:
-    "M14 8a4 4 0 1 1-8 0a4 4 0 1 1 8 0M2 21v-2q0-4 8-4t8 4v2M17 4q6 4 0 8M20 16q3 1 2 5",
-  chat: "M3 4h18v13h-9l-6 4v-4H3zM8 9h8m-8 4h5",
-  hand: "M8 12V5a1.5 1.5 0 0 1 3 0v6-8a1.5 1.5 0 0 1 3 0v8-6a1.5 1.5 0 0 1 3 0v7-4a1.5 1.5 0 0 1 3 0v7a7 7 0 0 1-13 4L3 12q0-3 3-1l2 3z",
-  exit: "M10 4H4v16h6M10 12h12m-6-6 6 6-6 6",
-  send: "M2 3l20 9-20 9 4-9zM6 12h16",
-  speaker: "M3 9h4l5-5v16l-5-5H3zM16 8q4 4 0 8M19 5q6 7 0 14",
+  trash: "M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7",
+  full: "M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6",
+  close: "M5 5l14 14M19 5L5 19",
 };
-function icon(node, id) {
-  node.innerHTML =
-    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="' +
-    (id === "more" ? 3.8 : 1.9) +
-    '" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' +
-    icons[id] +
+for (const n of document.querySelectorAll("[data-i]"))
+  n.innerHTML =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' +
+    icons[n.dataset.i] +
     '"/></svg>';
-}
-document.querySelectorAll("[data-i]").forEach((n) => icon(n, n.dataset.i));
-let toastTimer;
-function toast(text) {
-  $("#toast").hidden = false;
-  $("#toast").textContent = text;
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => ($("#toast").hidden = true), 3400);
-}
-function toolButton(parent, label, fn) {
-  const b = el("button");
-  b.title = label;
-  b.setAttribute("aria-label", label);
-  b.onclick = fn;
-  $(parent).append(b);
-  return b;
-}
-let toolsReady = false,
-  tool = "pen",
+const toast = ui.toast;
+let tool = "pen",
   color = "#182c50";
-function choose(group, b, cls = "active") {
-  for (const item of $(group).children) {
-    item.classList.toggle(cls, item === b);
-    item.setAttribute("aria-pressed", String(item === b));
-  }
-}
-for (const [id, label] of Object.entries({
-  pen: "Qalam",
-  marker: "Marker",
-  erase: "O‘chirg‘ich",
-  lasso: "Belgilash: yozuvni surish, kattalashtirish, nusxalash",
-  laser: "Lazer ko‘rsatkich",
-  text: "Matn yozish",
-  note: "Yechim varag‘i: misol yoniga metka qo‘yish",
-  line: "Kesma",
-  rect: "To‘rtburchak",
-  tri: "Uchburchak",
-  circle: "Aylana",
-})) {
-  const b = toolButton("#pens", label, () => {
-    tool = id;
-    choose("#pens", b);
-    if (toolsReady) toolChanged();
-  });
-  b.id = "tool-" + id;
-  icon(b, id);
-  if (id === tool) b.click();
-}
-for (const [c, label] of Object.entries({
-  "#182c50": "Qora",
-  "#235bf5": "Ko‘k",
-  "#e44249": "Qizil",
-  "#059675": "Yashil",
-  "#f8b82b": "Sariq",
-  "#7c3aed": "Binafsha",
-})) {
-  const b = toolButton("#colors", label, () => {
-    choose("#colors", b, "chosen");
-    useColor(c);
-  });
-  b.style.setProperty("--c", c);
-  b.append(el("em"));
-  if (c === color) b.click();
+function setTool(id) {
+  finishSolid();
+  tool = id;
+  moving = turning = false;
+  ui.set({ tool });
+  modeUI();
+  toolChanged();
 }
 function useColor(c) {
+  finishSolid();
   color = c;
-  if (!toolsReady) return;
+  ui.set({ color });
   if (picked) changePicked((s) => ({ ...s, c }));
-  else if (["erase", "lasso", "laser", "note"].includes(tool)) $("#tool-pen").click();
-}
-{
-  const b = el("label"),
-    own = el("input");
-  own.type = "color";
-  own.value = "#e86f1c";
-  b.id = "ownColor";
-  b.title = "Boshqa rang";
-  own.setAttribute("aria-label", "Boshqa rang");
-  own.oninput = () => b.style.setProperty("--c", own.value);
-  own.onchange = own.onclick = () => {
-    b.style.setProperty("--c", own.value);
-    choose("#colors", b, "chosen");
-    useColor(own.value);
-  };
-  b.append(own, el("em"));
-  b.style.setProperty("--c", own.value);
-  $("#colors").append(b);
+  else if (["erase", "lasso", "laser", "note"].includes(tool)) setTool("pen");
 }
 const blank = () => ({ grid: true, ink: [], h: 900 });
 let pages = [blank()],
@@ -189,11 +74,13 @@ function forgetRoom(everywhere) {
     localStorage.removeItem(LAST_ROOM);
 }
 function inviteLabel() {
-  $("#invite span").textContent = room
-    ? "Taklif qilish"
-    : lastRoom()
-      ? "Darsga qaytish"
-      : "Jonli dars";
+  ui.set({
+    inviteLabel: room
+      ? "Taklif qilish"
+      : lastRoom()
+        ? "Darsga qaytish"
+        : "Jonli dars",
+  });
 }
 function scheduleSave() {
   clearTimeout(saveTimer);
@@ -207,10 +94,7 @@ function send(data) {
   return true;
 }
 function refreshButtons() {
-  $("#undo").disabled = !undo.length;
-  $("#redo").disabled = !redo.length;
-  $("#prev").disabled = pageNo === 0;
-  $("#next").disabled = pageNo === pages.length - 1;
+  ui.set({ canUndo: undo.length > 0, canRedo: redo.length > 0 });
   $("#hint").hidden = !!(
     page().aid ||
     page().sheet ||
@@ -231,9 +115,14 @@ function render(n = pageNo, total = pages.length) {
   prepareStack();
   showMedia(a);
   drawSolids(a, $("#solidLayer"));
-  $("#paperKind").value = a.grid === true ? "grid" : a.grid || "plain";
   for (const s of a.ink) shape(s, $("#strokes"));
-  $("#counter").textContent = n + 1 + " / " + total;
+  ui.set({
+    paper: a.grid === true ? "grid" : a.grid || "plain",
+    pageNo: n,
+    total,
+    bookTitle: cloud.title,
+    bookID: cloud.book,
+  });
   redrawMarks();
   refreshButtons();
 }
@@ -378,7 +267,7 @@ function restoreState(old) {
     else delete a[k];
   setPage(a);
 }
-$("#undo").onclick = () => {
+function undoStep() {
   commitText();
   if (undo.length) {
     const before = snapshot();
@@ -386,37 +275,31 @@ $("#undo").onclick = () => {
     restoreState(undo.pop());
     syncFrom(before);
   }
-};
-$("#redo").onclick = () => {
+}
+function redoStep() {
   if (redo.length) {
     const before = snapshot();
     undo.push(before);
     restoreState(redo.pop());
     syncFrom(before);
   }
-};
-$("#prev").onclick = () => changePage(pageNo - 1);
-$("#next").onclick = () => changePage(pageNo + 1);
-$("#plus").onclick = () => {
+}
+function addPage() {
   pages.push({ ...blank(), grid: parent().grid });
   changePage(pages.length - 1);
-};
-$("#more").onclick = () => $("#menu").showModal();
-$("#paperKind").onchange = (e) => {
-  const v = e.target.value;
+}
+function setPaper(kind) {
   remember();
-  page().grid = v === "grid" || (v !== "plain" && v);
+  page().grid = kind === "grid" || (kind !== "plain" && kind);
   sync();
-};
-$("#clear").onclick = () => {
+}
+function clearPage() {
   const before = snapshot();
   remember();
   page().ink = [];
   page().solids = [];
   syncFrom(before);
-  $("#menu").close();
-};
-$("#newBoard").onclick = () => newBook();
+}
 const board = $("#board");
 function addPoint(e, inverse = board.getScreenCTM().inverse()) {
   const loc = new DOMPoint(e.clientX, e.clientY).matrixTransform(inverse);
@@ -448,7 +331,7 @@ let lastDraw = 0,
   anchor = null,
   snapped = null;
 function hold() {
-  if (draft.k !== "pen" || !$("#smart").checked) return;
+  if (draft.k !== "pen" || !ui.state.smart) return;
   const point = draft.p.slice(-2);
   if (anchor && Math.hypot(point[0] - anchor[0], point[1] - anchor[1]) < px(4))
     return;
@@ -585,16 +468,15 @@ if (!pupil) {
         refreshButtons();
       };
 }
-$("#full").onclick = async () => {
+async function toggleFullScreen() {
   try {
     if (document.fullscreenElement) await document.exitFullscreen();
     else await document.documentElement.requestFullscreen();
   } catch {
     toast("Brauzer to‘liq ekran rejimini qo‘llamaydi");
   }
-};
+}
 setupInk();
-toolsReady = true;
 setupTablet();
 setupSolids();
 setupStack();
@@ -613,122 +495,44 @@ let students = [],
   hasHost = false,
   voice = false,
   started = 0;
-function status(text, ok = false) {
-  $("#status").textContent = text;
-  $("#status").classList.toggle("live", ok);
+function status(text, live = false) {
+  ui.set({ status: { text, live } });
 }
 function panelOpen(next) {
   panel = panel === next ? "" : next;
-  $("aside").hidden = !panel;
-  $("#people").hidden = panel !== "members";
-  $("#chatbox").hidden = panel !== "chat";
-  $("#panelTitle").textContent =
-    panel === "members" ? "Ishtirokchilar" : "Dars chati";
-  for (const id of ["chat", "members"])
-    $("#" + id).classList.toggle("active", id === panel);
-  if (panel === "chat") {
-    unread = 0;
-    $("#chat b").hidden = true;
-    $("#messages").scrollTop = $("#messages").scrollHeight;
-  }
+  if (panel === "chat") unread = 0;
+  ui.set({ panel, unread });
 }
-$("#close").onclick = () => panelOpen("");
-$("#chat").onclick = () => panelOpen("chat");
-$("#members").onclick = () => panelOpen("members");
 function renderPeople() {
-  const root = $("#people");
-  root.replaceChildren();
-  if (!students.length) root.textContent = "Hozircha o‘quvchi yo‘q.";
-  students.sort(
+  // Raised hands first.
+  students = [...students].sort(
     (a, b) => Number(b.hand) - Number(a.hand) || a.name.localeCompare(b.name),
   );
-  for (const user of students) {
-    const row = el("div");
-    row.className = "row";
-    const label = el("span");
-    label.textContent = user.name;
-    row.append(label);
-    if (user.hand) {
-      const btn = el("button");
-      btn.textContent = "Qo‘lni tushirish";
-      btn.className = "active";
-      btn.onclick = () => send({ t: "lower", id: user.id });
-      row.append(btn);
-    }
-    root.append(row);
-  }
-  const raised = students.filter((s) => s.hand).length;
-  $("#members b").textContent =
-    students.length + (raised ? " · ✋" + raised : "");
-  $("#members").classList.toggle("alert", raised > 0);
+  ui.set({ students });
 }
 function chatState() {
-  $("#lock").textContent = locked ? "Chatni ochish" : "Chatni yopish";
-  $("#lock").disabled = !online;
-  const enabled = online && !(pupil && locked);
-  $("#send").disabled = $("#text").disabled = !enabled;
-  $("#text").placeholder = !online
-    ? "Dars boshlanmagan"
-    : !enabled
-      ? "Chat yopilgan"
-      : "Xabar yozing…";
+  ui.set({ online, locked });
 }
 function message(m, history = false) {
-  const root = $("#messages"),
-    row = el("article"),
-    label = el("small");
-  label.textContent = m.name;
-  if (m.master) label.className = "teacher";
-  row.dataset.id = m.id;
-  if (!pupil) {
-    const remove = el("button");
-    remove.textContent = "O‘chirish";
-    remove.onclick = () => send({ t: "delete", id: m.id });
-    label.append(remove);
-  }
-  row.append(label, document.createTextNode(m.text));
-  root.append(row);
-  while (root.children.length > 50) root.firstChild.remove();
-  if (panel === "chat") root.scrollTop = root.scrollHeight;
-  else if (!history) {
-    $("#chat b").hidden = false;
-    $("#chat b").textContent = ++unread;
-  }
+  ui.set({ messages: [...ui.state.messages, m].slice(-50) });
+  if (panel !== "chat" && !history) ui.set({ unread: ++unread });
 }
-$("#lock").onclick = () => send({ t: "lock", on: !locked });
-$("#chatForm").onsubmit = (e) => {
-  e.preventDefault();
-  const field = $("#text");
-  if (pupil && field.value.trim() === "/hand") {
-    $("#hand").click();
-    field.value = "";
-    return;
-  }
-  if (field.value.trim() && send({ t: "chat", text: field.value.trim() }))
-    field.value = "";
-};
-function feedback() {
-  $("#hand").classList.toggle("active", hand);
-  $("#hand span").textContent = hand ? "Qo‘lni tushirish" : "Qo‘l ko‘tarish";
+function raiseHand() {
+  if (!send({ t: "hand", on: !hand })) return;
+  hand = !hand;
+  ui.set({ hand });
 }
-$("#hand").onclick = () => {
-  if (send({ t: "hand", on: !hand })) {
-    hand = !hand;
-    feedback();
+// True when the field may be cleared.
+function sendChat(text) {
+  text = text.trim();
+  if (pupil && text === "/hand") {
+    raiseHand();
+    return true;
   }
-};
+  return !!text && send({ t: "chat", text });
+}
 function audioUI() {
-  const on = !!(pupil ? receiver : mic);
-  $("#audio").classList.toggle("active", on);
-  icon($("#audio i"), pupil ? "speaker" : on ? "mic" : "mute");
-  $("#audio span").textContent = pupil
-    ? on
-      ? "Ovoz bor"
-      : "Ovozni yoqish"
-    : on
-      ? "Mikrofon yoqilgan"
-      : "Mikrofon";
-  $("#audio").setAttribute("aria-pressed", String(on));
+  ui.set({ sound: !!(pupil ? receiver : mic) });
 }
 function failedVoice(msg) {
   stopMic();
@@ -738,7 +542,7 @@ function failedVoice(msg) {
   toast(msg);
 }
 async function toggleAudio() {
-  $("#audio").disabled = true;
+  ui.set({ soundBusy: true });
   try {
     if (pupil) {
       if (receiver) silence();
@@ -759,17 +563,17 @@ async function toggleAudio() {
         : e.message,
     );
   } finally {
-    $("#audio").disabled = false;
+    ui.set({ soundBusy: false });
     audioUI();
   }
 }
-$("#audio").onclick = async () => {
+async function pressAudio() {
   if (!pupil && !room) {
     await begin(false);
     if (!room) return;
   }
   await toggleAudio();
-};
+}
 function handle(m) {
   switch (m.t) {
     case "focus":
@@ -916,19 +720,18 @@ function handle(m) {
       setTicket(m.ticket);
       locked = m.locked;
       chatState();
-      $("#messages").replaceChildren();
+      ui.set({ messages: [] });
       m.items.forEach((item) => message(item, true));
       break;
     case "chat":
       message(m);
       break;
     case "delete":
-      for (const n of $("#messages").children)
-        if (n.dataset.id === m.id) n.remove();
+      ui.set({ messages: ui.state.messages.filter((o) => o.id !== m.id) });
       break;
     case "lower":
       hand = false;
-      feedback();
+      ui.set({ hand });
       break;
     case "notice":
       toast(m.text);
@@ -948,24 +751,22 @@ function closeRoom(reason, code) {
   started = 0;
   if (teacherPreview) togglePreview();
   status("Dars tugadi");
-  $("#time").textContent = "";
+  ui.set({ time: "" });
   if (!pupil) {
     forgetRoom([4403, 4404, 4410].includes(code));
     room = null;
     inviteLabel();
     students = [];
     renderPeople();
-    $("#messages").replaceChildren();
-    $("#chat b").hidden = true;
+    ui.set({ messages: [] });
     unread = 0;
-    panelOpen("");
-    $("#share").close();
+    panel = "";
+    ui.set({ unread, panel });
+    ui.close("invite");
     toast(reason);
     return;
   }
-  $("#finish").textContent = reason;
-  $("#bye").textContent = "Bu oynani yopishingiz mumkin.";
-  if (!$("#done").open) $("#done").showModal();
+  ui.set({ finish: reason, dialog: "done" });
 }
 let retry = 0;
 function connect() {
@@ -1012,7 +813,7 @@ function connect() {
     status("Qayta ulanmoqda…");
     if (pupil) toast("Aloqa tiklanmoqda…");
     hand = false;
-    feedback();
+    ui.set({ hand });
     setTimeout(
       () => {
         if (ws === socket) connect();
@@ -1022,9 +823,7 @@ function connect() {
   };
 }
 function invite() {
-  $("#link").value = location.origin + "/s/" + room.rid;
-  $("#copy").textContent = "Havolani nusxalash";
-  $("#share").showModal();
+  ui.set({ lessonLink: location.origin + "/s/" + room.rid, dialog: "invite" });
 }
 function resumeRoom(r) {
   room = r;
@@ -1033,15 +832,11 @@ function resumeRoom(r) {
   inviteLabel();
 }
 async function begin(show = true, mode = "") {
-  if (location.protocol === "file:") {
-    toast("Jonli dars uchun SmartBoard serverini ishga tushiring.");
-    return;
-  }
   if (room) {
     if (show) invite();
     return;
   }
-  if ($("#invite").disabled) return;
+  if (ui.state.inviting) return;
   const previous = !mode && lastRoom();
   if (previous) {
     resumeRoom(previous);
@@ -1049,7 +844,7 @@ async function begin(show = true, mode = "") {
     connect();
     return;
   }
-  $("#invite").disabled = true;
+  ui.set({ inviting: true });
   try {
     const body = JSON.stringify({ mode });
     let resp = await fetch("/api/rooms", { method: "POST", body });
@@ -1063,17 +858,28 @@ async function begin(show = true, mode = "") {
       return;
     }
     if (resp.status === 409) {
-      const next = confirm(
-        "Tugatilmagan darsingiz bor. Uni shu qurilmada davom ettirasizmi?",
-      )
+      const next = (await ui.ask({
+        title: "Tugatilmagan darsingiz bor",
+        text: "Uni shu qurilmada davom ettirasizmi?",
+        yes: "Davom ettirish",
+      }))
         ? "resume"
-        : confirm("Eski dars tugatilib, yangisi boshlansinmi?") && "new";
-      $("#invite").disabled = false;
+        : (await ui.ask({
+            title: "Yangi dars boshlansinmi?",
+            text: "Eski dars tugatiladi, undagi o‘quvchilar chiqariladi.",
+            yes: "Yangi dars",
+          })) && "new";
+      ui.set({ inviting: false });
       if (next) await begin(show, next);
       return;
     }
     if (resp.status === 403) {
-      const pin = prompt("Ustoz uchun kirish kodi");
+      const pin = await ui.ask({
+        title: "Ustoz uchun kirish kodi",
+        field: "",
+        secret: true,
+        yes: "Kirish",
+      });
       if (!pin) return;
       resp = await fetch("/api/rooms", {
         method: "POST",
@@ -1095,79 +901,52 @@ async function begin(show = true, mode = "") {
   } catch (e) {
     toast(e.message);
   } finally {
-    $("#invite").disabled = false;
+    ui.set({ inviting: false });
   }
 }
-$("#invite").onclick = () => begin();
-$("#copy").onclick = async () => {
-  try {
-    await navigator.clipboard.writeText($("#link").value);
-    $("#copy").textContent = "Nusxalandi";
-  } catch {
-    $("#link").select();
-    $("#copy").textContent = "Havolani qo‘lda nusxalang";
-  }
-};
-$("#end").onclick = () => {
+async function endLesson() {
   if (pupil) {
-    if (!confirm("Darsdan chiqasizmi?")) return;
+    if (!(await ui.ask({ title: "Darsdan chiqasizmi?", yes: "Chiqish", danger: true })))
+      return;
     closeRoom("Darsdan chiqdingiz");
     ws?.close();
     return;
   }
-  if (!room) {
-    toast("Jonli dars boshlanmagan");
-    return;
-  }
-  if (!online) {
-    toast("Ulanish tiklangach, darsni tugating.");
-    return;
-  }
+  if (!room) return toast("Jonli dars boshlanmagan");
+  if (!online) return toast("Ulanish tiklangach, darsni tugating.");
   if (
-    confirm(
-      "Barcha o‘quvchilar uchun dars tugatilsinmi? Daftar shu qurilmada qoladi.",
-    )
+    await ui.ask({
+      title: "Dars tugatilsinmi?",
+      text: "Barcha o‘quvchilar chiqariladi. Daftar shu qurilmada qoladi.",
+      yes: "Tugatish",
+      danger: true,
+    })
   )
     send({ t: "end" });
-};
-$("#join").oncancel = $("#done").oncancel = (e) => e.preventDefault();
-$("#joinForm").onsubmit = (e) => {
-  e.preventDefault();
-  studentName = $("#name").value.trim();
+}
+function joinLesson(name, noVideo) {
+  studentName = name.trim();
   if (!studentName) return;
-  mutedVideo = $("#noVideo").checked;
-  $("#join").close();
+  mutedVideo = noVideo;
+  ui.close("join");
   room = { rid: location.pathname.split("/")[2] };
   connect();
   toggleAudio();
-};
-if (location.protocol === "file:") {
-  document.body.classList.add("offline");
-  for (const n of document.querySelectorAll("footer button:not(#camButton)"))
-    n.hidden = true;
-  $("#invite").hidden = true;
-  status("Mustaqil doska");
-
-  room = null;
 }
 if (pupil) {
   $("#hint").textContent = "Ustoz doskasi";
-  $("#end span").textContent = "Chiqish";
-  $("#join").showModal();
-  for (const item of document.querySelectorAll("header,footer,.tools,#pages")) {
-    item.inert = true;
-    item.hidden = true;
-  }
+  ui.open("join");
 } else {
   inviteLabel();
-  if (location.protocol !== "file:") setupAccount();
+  setupAccount();
   if (room) restored.then(connect);
 }
 setInterval(() => {
   if (started) {
     const s = Math.floor((Date.now() - started) / 1000);
-    $("#time").textContent =
-      Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+    ui.set({
+      time: Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"),
+    });
   }
 }, 1000);
 audioUI();

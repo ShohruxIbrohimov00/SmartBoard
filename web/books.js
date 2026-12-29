@@ -60,7 +60,7 @@ function canPush() {
   );
 }
 function cloudNote(text) {
-  $("#cloudState").textContent = text;
+  ui.set({ cloudNote: text, bookTitle: cloud.title, bookID: cloud.book });
 }
 async function zip(text) {
   const stream = new Blob([text])
@@ -291,24 +291,37 @@ async function leaveBook() {
   if (blankBook()) return true;
   return (
     (await pushBook()) ||
-    confirm("Hozirgi daftar serverga saqlanmagan va o‘chib ketadi. Davom etilsinmi?")
+    ui.ask({
+      title: "Hozirgi daftar o‘chib ketadi",
+      text: "U serverga saqlanmagan. Davom etilsinmi?",
+      yes: "Davom etish",
+      danger: true,
+    })
   );
 }
 async function newBook() {
   if (!account?.user) {
-    if (!confirm("Avvalgi daftar o‘chadi. Yangi daftar ochilsinmi?")) return;
+    if (
+      !blankBook() &&
+      !(await ui.ask({
+        title: "Yangi daftar ochilsinmi?",
+        text: "Avvalgi daftar shu qurilmadan o‘chadi.",
+        yes: "Yangi daftar",
+        danger: true,
+      }))
+    )
+      return;
   } else if (!(await leaveBook())) return;
   startBlank();
-  $("#menu").close();
-  $("#books").close();
+  ui.close();
 }
 async function openBook(id) {
   if (id === cloud.book) {
-    $("#books").close();
+    ui.close("books");
     return;
   }
   if (!(await leaveBook())) return;
-  $("#books").close();
+  ui.close("books");
   task("Daftar ochilmoqda");
   try {
     const got = await fetchBook(id, (n, all) => {
@@ -320,71 +333,52 @@ async function openBook(id) {
   } catch (e) {
     toast(abortTask ? "Bekor qilindi" : "Daftar ochilmadi. Internetni tekshiring.");
   } finally {
-    $("#progress").close();
+    ui.set({ task: null });
   }
 }
 async function openBooks() {
-  $("#account").close();
-  $("#menu").close();
-  if (!$("#books").open) $("#books").showModal();
-  const root = $("#bookList");
-  root.textContent = "Yuklanmoqda…";
-  let reply;
+  ui.set({ dialog: "books", books: null, booksFailed: false });
   try {
-    reply = await api("books");
+    ui.set({ books: await api("books") });
   } catch {
-    root.textContent = "Ro‘yxat ochilmadi. Internetni tekshiring.";
+    ui.set({ booksFailed: true });
+  }
+}
+async function deleteBook(b) {
+  if (
+    !(await ui.ask({
+      title: "«" + b.title + "» o‘chirilsinmi?",
+      text: "Daftar serverdan butunlay o‘chadi. Uni qaytarib bo‘lmaydi.",
+      yes: "O‘chirish",
+      danger: true,
+    }))
+  )
     return;
+  try {
+    await api("books/" + b.id, null, { method: "DELETE" });
+    if (quotaFull) queuePush();
+    ui.set({ books: await api("books") });
+  } catch {
+    toast("O‘chirilmadi. Internetni tekshiring.");
   }
-  root.replaceChildren();
-  if (!reply.books.length) root.textContent = "Serverda hali daftar yo‘q.";
-  for (const b of reply.books) {
-    const row = el("div"),
-      open = el("button"),
-      remove = el("button");
-    row.className = "row";
-    open.className = "bookName" + (b.id === cloud.book ? " active" : "");
-    open.textContent =
-      b.title +
-      " · " +
-      b.pages +
-      " bet · " +
-      new Date(b.updated_at).toLocaleDateString("ru-RU");
-    open.onclick = () => openBook(b.id);
-    icon(remove, "trash");
-    remove.title = "O‘chirish";
-    remove.setAttribute("aria-label", b.title + " daftarini o‘chirish");
-    remove.disabled = b.id === cloud.book;
-    remove.onclick = async () => {
-      if (!confirm("«" + b.title + "» butunlay o‘chirilsinmi?")) return;
-      try {
-        await api("books/" + b.id, null, { method: "DELETE" });
-        row.remove();
-        if (quotaFull) queuePush();
-      } catch {
-        toast("O‘chirilmadi. Internetni tekshiring.");
-      }
-    };
-    row.append(open, remove);
-    root.append(row);
-  }
-  const mb = (n) => Math.round(n / 1024 ** 2);
-  $("#bookSpace").textContent = mb(reply.used) + " / " + mb(reply.quota) + " MB band";
+}
+async function renameBook() {
+  const title = (
+    await ui.ask({
+      title: "Daftar nomi",
+      field: cloud.title || today(),
+      yes: "Saqlash",
+    })
+  )?.trim();
+  if (!title) return;
+  cloud.title = title.slice(0, 80);
+  cloud.renamed = true;
+  ui.set({ bookTitle: cloud.title });
+  save();
+  if (blankBook()) toast("Nom birinchi yozuv bilan birga saqlanadi");
+  else if ((await pushBook()) && ui.state.dialog === "books") openBooks();
 }
 function setupBooks() {
-  $("#myBooks").onclick = $("#profileBooks").onclick = openBooks;
-  $("#closeBooks").onclick = () => $("#books").close();
-  $("#anotherBook").onclick = newBook;
-  setupSharing();
-  $("#renameBook").onclick = async () => {
-    const title = prompt("Daftar nomi", cloud.title || today())?.trim();
-    if (!title) return;
-    cloud.title = title.slice(0, 80);
-    cloud.renamed = true;
-    save();
-    if (blankBook()) toast("Nom birinchi yozuv bilan birga saqlanadi");
-    else if (await pushBook()) openBooks();
-  };
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) {
       if (!room) pushBook();
@@ -408,47 +402,48 @@ async function shareBook(on) {
     return;
   }
   if (blankBook()) return toast("Avval daftarga biror narsa qo‘shing.");
-  $("#shareNote").textContent = "Saqlanmoqda…";
-  $("#shareRow").hidden = $("#unshare").hidden = true;
-  if (!$("#shareBook").open) $("#shareBook").showModal();
+  commitText();
+  ui.set({ share: { note: "Saqlanmoqda…", link: "" }, dialog: "shareBook" });
   // Pages changed while uploading go with a second push.
   if (on && !(await pushBook()) && !(await pushBook())) {
-    $("#shareNote").textContent =
-      "Daftar serverga saqlanmadi. Internet va obunani tekshiring.";
+    ui.set({
+      share: {
+        note: "Daftar serverga saqlanmadi. Internet va obunani tekshiring.",
+        link: "",
+      },
+    });
     return;
   }
   try {
     const { share } = await api("books/" + cloud.book + "/share", { on });
-    $("#shareRow").hidden = $("#unshare").hidden = !share;
-    if (share) $("#bookLink").value = location.origin + "/b/" + share;
-    $("#shareNote").textContent = share
-      ? "Havolani bilgan har kim daftarni ko‘radi, lekin o‘zgartira olmaydi. Keyingi o‘zgarishlar ham shu havolada chiqadi."
-      : "Havola o‘chirildi. Eski havola endi ochilmaydi.";
+    ui.set({
+      share: {
+        link: share ? location.origin + "/b/" + share : "",
+        note: share
+          ? "Havolani bilgan har kim daftarni ko‘radi, lekin o‘zgartira olmaydi. Keyingi o‘zgarishlar ham shu havolada chiqadi."
+          : "Havola o‘chirildi. Eski havola endi ochilmaydi.",
+      },
+    });
   } catch (e) {
-    $("#shareNote").textContent =
-      e.code === 402
-        ? "Havola berish uchun obuna kerak."
-        : "Bajarilmadi. Internetni tekshiring.";
+    ui.set({
+      share: {
+        link: "",
+        note:
+          e.code === 402
+            ? "Havola berish uchun obuna kerak."
+            : "Bajarilmadi. Internetni tekshiring.",
+      },
+    });
   }
 }
-function setupSharing() {
-  $("#menuShare").onclick = $("#giveBook").onclick = () => {
-    $("#menu").close();
-    $("#books").close();
-    commitText();
-    shareBook(true);
-  };
-  $("#unshare").onclick = () => {
-    if (confirm("Havola o‘chirilsinmi? O‘quvchilar daftarni ocholmay qoladi."))
-      shareBook(false);
-  };
-  $("#copyBook").onclick = async () => {
-    try {
-      await navigator.clipboard.writeText($("#bookLink").value);
-      toast("Havola nusxalandi");
-    } catch {
-      $("#bookLink").select();
-    }
-  };
-  $("#closeShare").onclick = () => $("#shareBook").close();
+async function unshareBook() {
+  if (
+    await ui.ask({
+      title: "Havola o‘chirilsinmi?",
+      text: "O‘quvchilar daftarni ocholmay qoladi.",
+      yes: "O‘chirish",
+      danger: true,
+    })
+  )
+    shareBook(false);
 }

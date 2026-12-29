@@ -49,27 +49,8 @@ function cameraUI() {
     : "translate(" + -100 * camera.x + "%," + -100 * camera.y + "%)";
   $("#localCamera").hidden = pupil;
   $("#remoteCamera").hidden = !pupil;
-  $("#camButton").classList.toggle("active", visible);
-  $("#camButton span").textContent = pupil ? "Video" : "Kamera";
-  $("#camButton").hidden = pupil && !camera.on;
-  $("#camOn").textContent = pupil
-    ? mutedVideo
-      ? "Videoni ko‘rsatish"
-      : "Faqat doska va ovoz"
-    : camera.on
-      ? "Kamerani o‘chirish"
-      : "Kamerani yoqish";
-  $("#camOn").className = visible ? "danger" : "blue";
-  $("#position").hidden = side;
-  $("#sideSize").hidden = !side;
-  $("#round").classList.toggle("active", camera.round);
-  $("#box").classList.toggle("active", !camera.round);
-  document
-    .querySelectorAll("[data-mode]")
-    .forEach((n) =>
-      n.classList.toggle("active", n.dataset.mode === camera.mode),
-    );
-  $("#camStatus").textContent = pupil
+  ui.set({ cam: { ...camera }, camVisible: visible });
+  const text = pupil
     ? mutedVideo
       ? "Video o‘chiq"
       : decLayer < 0
@@ -83,6 +64,7 @@ function cameraUI() {
         ? "Jonli darsga uzatilmoqda"
         : "Faqat siz ko‘rasiz. Jonli dars boshlansa kamera ham uzatiladi."
       : "Yoqilganda jonli darsdagilar sizni ko‘radi.";
+  ui.set({ camStatus: text });
 }
 function announceCamera() {
   if (!pupil) send({ t: "camera", cam: camera });
@@ -189,15 +171,17 @@ async function listCameras() {
     const devices = (await navigator.mediaDevices.enumerateDevices()).filter(
       (d) => d.kind === "videoinput",
     );
-    const select = $("#devices");
     if (!devices.length) return;
-    const selected =
-      stream?.getVideoTracks()[0]?.getSettings().deviceId || select.value;
-    select.replaceChildren();
-    devices.forEach((d, i) =>
-      select.add(new Option(d.label || "Kamera " + (i + 1), d.deviceId)),
-    );
-    if (devices.some((d) => d.deviceId === selected)) select.value = selected;
+    const wanted =
+        stream?.getVideoTracks()[0]?.getSettings().deviceId || ui.state.device,
+      list = devices.map((d, i) => ({
+        id: d.deviceId,
+        name: d.label || "Kamera " + (i + 1),
+      }));
+    ui.set({
+      devices: list,
+      device: list.some((d) => d.id === wanted) ? wanted : list[0].id,
+    });
   } catch {}
 }
 function startWire() {
@@ -220,7 +204,7 @@ function startWire() {
   wire.onopen = () => {
     if (wire !== videoWire) return;
     wire.send(ticket);
-    if (pupil) wire.send($("#quality").value);
+    if (pupil) wire.send(ui.state.quality);
     else transmit(wire);
   };
   wire.onmessage = (e) => {
@@ -293,7 +277,7 @@ function transmit(wire) {
       nextStep = now + 2400;
     }
     // Always send the base layer. Advertise the available ceiling via layer 0.
-    const cap = Math.min(ceiling, Number($("#quality").value));
+    const cap = Math.min(ceiling, Number(ui.state.quality));
     if (wire.cap !== cap) {
       wire.send(new Uint8Array([3, cap, 0]));
       wire.cap = cap;
@@ -364,75 +348,59 @@ function decodeVideo(data, wire) {
     }),
   );
 }
+function openCamera() {
+  cameraUI();
+  if (!pupil) listCameras();
+  ui.open("camera");
+}
+async function pressCamera() {
+  ui.set({ camBusy: true });
+  try {
+    if (pupil) {
+      mutedVideo = !mutedVideo;
+      cameraUI();
+      startWire();
+    } else if (camera.on) stopCamera();
+    else await enableCamera(ui.state.device);
+    ui.close("camera");
+  } catch (e) {
+    ui.set({
+      camStatus:
+        e.name === "NotAllowedError"
+          ? "Brauzerdan kameraga ruxsat bering."
+          : e.name === "NotFoundError"
+            ? "Kamera topilmadi."
+            : e.message,
+    });
+  } finally {
+    ui.set({ camBusy: false });
+  }
+}
+async function chooseCamera(device) {
+  ui.set({ device });
+  if (!camera.on) return;
+  try {
+    await enableCamera(device);
+  } catch {
+    ui.set({ camStatus: "Tanlangan kamerani ochib bo‘lmadi" });
+    listCameras();
+  }
+}
+function chooseQuality(quality) {
+  ui.set({ quality });
+  if (pupil && videoWire?.readyState === 1) videoWire.send(quality);
+}
+// While a slider moves only the picture here changes. Students get the last value.
+function changeCamera(patch, final = true) {
+  Object.assign(camera, patch);
+  cameraUI();
+  if (final) announceCamera();
+}
 function setupCamera() {
   cameraUI();
   new ResizeObserver(() => {
     if (camera.on) cameraUI();
   }).observe($("#camAnchor"));
-  $("#camButton").onclick = () => {
-    cameraUI();
-    if (!pupil) listCameras();
-    $("#cameraSettings").showModal();
-  };
-  $("#camOn").onclick = async () => {
-    const btn = $("#camOn");
-    btn.disabled = true;
-    try {
-      if (pupil) {
-        mutedVideo = !mutedVideo;
-        cameraUI();
-        startWire();
-      } else if (camera.on) stopCamera();
-      else await enableCamera($("#devices").value);
-      $("#cameraSettings").close();
-    } catch (e) {
-      $("#camStatus").textContent =
-        e.name === "NotAllowedError"
-          ? "Brauzerdan kameraga ruxsat bering."
-          : e.name === "NotFoundError"
-            ? "Kamera topilmadi."
-            : e.message;
-    } finally {
-      btn.disabled = false;
-    }
-  };
-  $("#devices").onchange = async (e) => {
-    if (camera.on)
-      try {
-        await enableCamera(e.target.value);
-      } catch {
-        $("#camStatus").textContent = "Tanlangan kamerani ochib bo‘lmadi";
-        listCameras();
-      }
-  };
-  $("#quality").onchange = (e) => {
-    if (pupil && videoWire?.readyState === 1) videoWire.send(e.target.value);
-  };
-  document.querySelectorAll("[data-mode]").forEach(
-    (b) =>
-      (b.onclick = () => {
-        camera.mode = b.dataset.mode;
-        updateCamera();
-      }),
-  );
-  $("#round").onclick = () => {
-    camera.round = true;
-    updateCamera();
-  };
-  $("#box").onclick = () => {
-    camera.round = false;
-    updateCamera();
-  };
-  for (const [id, prop] of [
-    ["#camSize", "size"],
-    ["#railSize", "side"],
-  ]) {
-    $(id).oninput = (e) => {
-      camera[prop] = +e.target.value;
-      cameraUI();
-    };
-    $(id).onchange = announceCamera;
-  }
   const box = $("#camera");
   let start = null,
     last = 0;

@@ -169,18 +169,13 @@ function applyView() {
   placeSurfaces();
   if (picked) drawPicked();
   const [z, , , w = 1, h = 1] = page().view || [1];
-  $("#zoom").textContent = Math.round(z * 100) + "%";
-  $("#less").disabled = z <= 1;
-  $("#moreZoom").disabled = z >= MAX_ZOOM;
-  $("#pan").disabled = w >= 1 && h >= 1;
+  ui.set({ zoom: z, maxZoom: MAX_ZOOM, canPan: w < 1 || h < 1 });
   if (w >= 1 && h >= 1) moving = false;
   modeUI();
   sharpen();
 }
 function modeUI() {
-  $("#orbit").hidden = !page().model;
-  $("#orbit").classList.toggle("active", turning);
-  $("#pan").classList.toggle("active", moving);
+  ui.set({ model: !!page().model, turning, moving });
   $("#board").style.cursor = pupil
     ? "auto"
     : moving || turning
@@ -351,25 +346,19 @@ async function showMedia(a) {
       );
   }
 }
+function toggleMoving() {
+  finishSolid();
+  moving = !moving;
+  turning = false;
+  modeUI();
+}
+function toggleTurning() {
+  finishSolid();
+  turning = !turning;
+  moving = false;
+  modeUI();
+}
 function setupNavigation() {
-  $("#less").onclick = () => setZoom(zoomNow() / 1.35);
-  $("#moreZoom").onclick = () => setZoom(zoomNow() * 1.35);
-  $("#zoom").onclick = () => setZoom(1);
-  $("#pan").onclick = () => {
-    moving = !moving;
-    turning = false;
-    modeUI();
-  };
-  $("#orbit").onclick = () => {
-    turning = !turning;
-    moving = false;
-    modeUI();
-  };
-  $("#pens").addEventListener("click", () => {
-    moving = false;
-    turning = false;
-    modeUI();
-  });
   let drag,
     last = 0;
   const svg = $("#board");
@@ -419,14 +408,12 @@ function setupNavigation() {
     }
   });
 }
-function task(title, progress) {
-  $("#taskTitle").textContent = title;
-  $("#detail").textContent = progress || "";
-  if (!$("#progress").open) {
-    abortTask = false;
-    $("#progress").showModal();
-  }
-  $("#loader").removeAttribute("value");
+function task(title, detail = "") {
+  if (!ui.state.task) abortTask = false;
+  ui.set({ task: { title, detail } });
+}
+function stopTask() {
+  abortTask = true;
 }
 function checkAbort() {
   if (abortTask) throw Error("Bekor qilindi");
@@ -561,135 +548,85 @@ async function importFiles(files, where) {
     placePages(list, where);
     toast(list.length + " ta sahifa qo‘shildi");
   } catch (e) {
-    alert(
-      "Import · " +
-        (e.name === "PasswordException" ? "Parolsiz PDF tanlang" : e.message),
-    );
+    ui.set({ task: null });
+    if (!abortTask)
+      ui.tell(
+        "Fayl qo‘shilmadi",
+        e.name === "PasswordException" ? "Parolsiz PDF tanlang" : e.message,
+      );
   } finally {
-    $("#progress").close();
+    ui.set({ task: null });
   }
 }
-let urls = [];
-function release() {
-  urls.forEach((u) => URL.revokeObjectURL(u));
-  urls = [];
-}
-function chooseSheet(i) {
-  selected = i;
-  [...$("#sheetList").children].forEach((n, j) =>
-    n.setAttribute("aria-pressed", String(i === j)),
-  );
-  $("#backPage").disabled = i === 0;
-  $("#forwardPage").disabled = i === pages.length - 1;
-  $("#total").textContent = i + 1 + " / " + pages.length;
-  $("#sheetList").children[i]?.scrollIntoView({ block: "nearest" });
-}
-function thumbnails() {
-  const list = $("#sheetList");
-  release();
-  list.replaceChildren();
-  pages.forEach((a, i) => {
-    const b = el("button"),
-      label = el("span"),
-      wrap = el("div");
-    const scale = 1600 / (a.h || 900);
-    wrap.style.aspectRatio = String(scale);
-    wrap.className = "mini" + (a.grid ? " squared" : "");
-    if (a.model) wrap.textContent = "3D";
-    else if (assets.has(a.aid)) {
-      const img = el("img");
-      img.loading = "lazy";
-      img.src = URL.createObjectURL(assets.get(a.aid));
-      urls.push(img.src);
-      wrap.append(img);
-    }
-    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-    svg.setAttribute("viewBox", "0 0 1600 " + (a.h || 900));
-    drawSolids(a, svg);
-    a.ink.forEach((s) => shape(s, svg));
-    wrap.append(svg);
-    label.textContent = i + 1 + " · " + (a.name || "Varaq");
-    b.title = label.textContent;
-    b.append(wrap, label);
-    b.onclick = () => chooseSheet(i);
-    b.ondblclick = () => $("#openPage").click();
-    b.draggable = true;
-    b.ondragstart = (e) => {
-      chooseSheet(i);
-      e.dataTransfer.setData("text/plain", String(i));
-    };
-    b.ondragover = (e) => e.preventDefault();
-    b.ondrop = (e) => {
-      e.preventDefault();
-      moveTo(i);
-    };
-    list.append(b);
-  });
-  chooseSheet(selected);
+// A small picture of a page for the list of pages. Returns a function that frees it.
+function thumbnail(node, a) {
+  let url = null;
+  node.replaceChildren();
+  if (assets.has(a.aid) && !a.model) {
+    const img = el("img");
+    img.loading = "lazy";
+    img.src = url = URL.createObjectURL(assets.get(a.aid));
+    node.append(img);
+  }
+  const svg = svgNode("svg", { viewBox: "0 0 1600 " + (a.h || 900) }),
+    paper = svgNode("g", {});
+  drawPaper(a, paper);
+  svg.append(paper);
+  drawSolids(a, svg);
+  a.ink.forEach((s) => shape(s, svg));
+  node.append(svg);
+  return () => url && URL.revokeObjectURL(url);
 }
 function rearrange(next) {
   const current = parent();
   next();
   changePage(Math.max(0, pages.indexOf(current)));
-  thumbnails();
+  ui.set({ pagesChanged: ui.state.pagesChanged + 1 });
 }
-function moveTo(n) {
-  if (n >= 0 && n < pages.length)
-    rearrange(() => {
-      pages.splice(n, 0, ...pages.splice(selected, 1));
-      selected = n;
-    });
+function movePage(from, to) {
+  if (from !== to && to >= 0 && to < pages.length)
+    rearrange(() => pages.splice(to, 0, ...pages.splice(from, 1)));
+}
+function copyPage(i) {
+  rearrange(() => pages.splice(i + 1, 0, cloneWithSheets(pages[i])));
+}
+async function deletePage(i) {
+  if (
+    !(await ui.ask({
+      title: i + 1 + "-varaq o‘chirilsinmi?",
+      yes: "O‘chirish",
+      danger: true,
+    }))
+  )
+    return false;
+  rearrange(() => {
+    pages.splice(i, 1);
+    if (!pages.length) pages = [blank()];
+  });
+  return true;
+}
+// Where new pages go is told by ui.state.place, counted from page i.
+function insertBlank(i) {
+  selected = i;
+  placePages([blank()], ui.state.place);
+  ui.set({ pagesChanged: ui.state.pagesChanged + 1 });
+}
+function openOrganizer() {
+  finishSolid();
+  closeSheet();
+  ui.open("organizer");
+}
+let onPage = false;
+// From the toolbar a picture goes onto the open page or solution.
+function pickFiles(page, i = pageNo) {
+  onPage = page;
+  selected = i;
+  if (page) ui.set({ place: "end" });
+  $("#file").click();
 }
 function setupNotebook() {
   restored = restore();
   setupNavigation();
-  $("#abort").onclick = () => (abortTask = true);
-  $("#progress").oncancel = (e) => {
-    e.preventDefault();
-    abortTask = true;
-  };
-  $("#book").onclick = () => {
-    closeSheet();
-    selected = pageNo;
-    $("#organizer").showModal();
-    thumbnails();
-  };
-  $("#organizer").onclose = release;
-  $("#closeBook").onclick = () => $("#organizer").close();
-  $("#openPage").onclick = () => {
-    changePage(selected);
-    $("#organizer").close();
-  };
-  $("#backPage").onclick = () => moveTo(selected - 1);
-  $("#forwardPage").onclick = () => moveTo(selected + 1);
-  $("#duplicate").onclick = () =>
-    rearrange(() =>
-      pages.splice(selected + 1, 0, cloneWithSheets(pages[selected++])),
-    );
-  $("#removePage").onclick = () => {
-    if (confirm("Tanlangan sahifa o‘chirilsinmi?"))
-      rearrange(() => {
-        pages.splice(selected, 1);
-        if (!pages.length) pages = [blank()];
-        selected = Math.min(selected, pages.length - 1);
-      });
-  };
-  $("#insertBlank").onclick = () => {
-    placePages([blank()], $("#place").value);
-    thumbnails();
-  };
-  $("#importBtn").onclick = () => {
-    onPage = false;
-    $("#file").click();
-  };
-  // From the toolbar a picture goes onto the open page or solution.
-  let onPage = false;
-  $("#addImage").onclick = () => {
-    selected = pageNo;
-    $("#place").value = "end";
-    onPage = true;
-    $("#file").click();
-  };
   $("#file").onchange = (e) => {
     let files = [...e.target.files];
     e.target.value = "";
@@ -699,13 +636,8 @@ function setupNotebook() {
       files = files.filter((f) => !isPicture(f));
       if (files.length) closeSheet();
     }
-    $("#organizer").close();
-    importFiles(files, $("#place").value);
-  };
-  $("#print").onclick = $("#export").onclick = () => {
-    $("#organizer").close();
-    $("#menu").close();
-    exportPDF();
+    ui.close("organizer");
+    if (files.length) importFiles(files, ui.state.place);
   };
 }
 async function exportPDF() {
@@ -819,9 +751,10 @@ async function exportPDF() {
         "PDF tayyor. Yechim varaqlari unga kirmaydi: ular tizimda, havola orqali ochiladi.",
       );
   } catch (e) {
-    alert("PDF · " + e.message);
+    ui.set({ task: null });
+    if (!abortTask) ui.tell("PDF tayyorlanmadi", e.message);
   } finally {
-    $("#progress").close();
+    ui.set({ task: null });
   }
 }
 function exportPaper(a, sheet, scale, h) {

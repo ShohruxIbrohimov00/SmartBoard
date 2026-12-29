@@ -399,7 +399,7 @@ function copyPicked() {
 }
 function pastePicked() {
   if (!clipboard.length) return;
-  $("#tool-lasso").click();
+  setTool("lasso");
   const b = [Infinity, Infinity, -Infinity, -Infinity];
   for (const s of clipboard) {
     const o = strokeBox(s);
@@ -524,28 +524,26 @@ function savePrefs() {
 }
 function sizeUI() {
   const key = sizeKey();
-  // Keep the space, so the other buttons do not move under the hand.
-  $("#sizes").style.visibility = ["lasso", "laser", "note"].includes(tool)
-    ? "hidden"
-    : "";
-  [...$("#sizes").children].forEach((b, i) => {
-    const on = SIZES[key][i] === toolPrefs[key];
-    b.classList.toggle("active", on);
-    b.setAttribute("aria-pressed", String(on));
+  ui.set({
+    sizeKey: key,
+    size: toolPrefs[key],
+    penSize: toolPrefs.pen,
+    steady: toolPrefs.steady,
+    whole: toolPrefs.whole,
   });
-  $("#width").value = toolPrefs.pen;
 }
 function contextUI() {
-  const many = pickedStrokes().length;
-  $("#context").hidden = pupil || !["erase", "lasso"].includes(tool);
-  $("#eraseOptions").hidden = tool !== "erase";
-  $("#lassoOptions").hidden = tool !== "lasso";
-  $("#lassoHint").hidden = many > 0;
-  for (const n of document.querySelectorAll("#lassoOptions .needsPick"))
-    n.hidden = !many;
-  $("#pasteInk").hidden = !clipboard.length;
-  $("#erasePart").classList.toggle("active", !toolPrefs.whole);
-  $("#eraseWhole").classList.toggle("active", toolPrefs.whole);
+  ui.set({ picked: pickedStrokes().length > 0, clip: clipboard.length > 0 });
+}
+function setToolPref(name, value) {
+  toolPrefs[name] = value;
+  savePrefs();
+  sizeUI();
+}
+function twinPicked() {
+  if (!picked) return;
+  const [dx, dy] = stayInside(picked.box, px(30), px(30));
+  addStrokes(pickedStrokes().map((s) => mapped(s, 1, dx, dy)));
 }
 function toolChanged() {
   commitText();
@@ -562,48 +560,11 @@ function setupInk() {
     for (const k of ["steady", "whole"])
       if (typeof saved[k] === "boolean") toolPrefs[k] = saved[k];
   } catch {}
-  ["Ingichka", "O‘rtacha", "Yo‘g‘on"].forEach((label, i) => {
-    const b = toolButton("#sizes", label, () => {
-      toolPrefs[sizeKey()] = SIZES[sizeKey()][i];
-      savePrefs();
-      sizeUI();
-    });
-    const dot = el("em");
-    dot.style.width = dot.style.height = 5 + i * 5 + "px";
-    b.append(dot);
-  });
-  $("#width").oninput = (e) => {
-    toolPrefs.pen = Number(e.target.value);
-    savePrefs();
-    sizeUI();
-  };
-  $("#steady").checked = toolPrefs.steady;
-  $("#steady").onchange = (e) => {
-    toolPrefs.steady = e.target.checked;
-    savePrefs();
-  };
-  for (const [id, whole] of [
-    ["#erasePart", false],
-    ["#eraseWhole", true],
-  ])
-    $(id).onclick = () => {
-      toolPrefs.whole = whole;
-      savePrefs();
-      contextUI();
-    };
-  $("#deleteInk").onclick = () => changePicked(() => null);
-  $("#copyInk").onclick = copyPicked;
-  $("#pasteInk").onclick = pastePicked;
-  $("#twinInk").onclick = () => {
-    if (!picked) return;
-    const [dx, dy] = stayInside(picked.box, px(30), px(30));
-    addStrokes(pickedStrokes().map((s) => mapped(s, 1, dx, dy)));
-  };
   setupSelection();
   window.addEventListener("keydown", (e) => {
     if (
       teacherPreview ||
-      document.querySelector("dialog[open]") ||
+      ui.busy() ||
       e.target.matches("input,select,textarea")
     )
       return;
@@ -611,10 +572,10 @@ function setupInk() {
       act =
         e.ctrlKey || e.metaKey
           ? {
-              z: () => $(e.shiftKey ? "#redo" : "#undo").click(),
-              y: () => $("#redo").click(),
+              z: () => (e.shiftKey ? redoStep() : undoStep()),
+              y: () => redoStep(),
               c: () => picked && copyPicked(),
-              d: () => picked && $("#twinInk").click(),
+              d: () => twinPicked(),
             }[key]
           : {
               delete: () => changePicked(() => null),

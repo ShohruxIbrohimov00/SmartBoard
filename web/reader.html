@@ -7,29 +7,18 @@
     <meta name="robots" content="noindex" />
     <title>SmartBoard · Daftar</title>
     <link rel="icon" href="/web/icons/192.png" />
+    <link rel="stylesheet" href="/web/ui/style.css" />
     <link rel="stylesheet" href="/web/reader.css" />
   </head>
   <body>
-    <header>
-      <b id="title">SmartBoard</b><span id="teacher"></span>
-      <label
-        ><input id="jump" type="number" min="1" inputmode="numeric" aria-label="Bet" />
-        / <span id="total"></span
-      ></label>
-    </header>
-    <p id="note" role="status">Yuklanmoqda…</p>
+    <div id="top"></div>
+    <div id="ui"></div>
     <main id="book"></main>
-    <section id="solution" hidden aria-labelledby="solutionTitle">
-      <div id="bar">
-        <b id="solutionTitle"></b>
-        <button id="big" title="Katta qilish" aria-label="Katta qilish">⤢</button>
-        <button id="shut" title="Yopish" aria-label="Yopish">✕</button>
-      </div>
-      <div id="answer"></div>
-    </section>
+    <script src="/web/state.js"></script>
     <script src="/web/draw.js"></script>
     <script src="/web/sharp.js"></script>
     <script src="/web/solids.js"></script>
     <script src="/web/reader.js"></script>
+    <script type="module" src="/web/ui/reader.js"></script>
   </body>
 </html>

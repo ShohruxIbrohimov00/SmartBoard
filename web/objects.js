@@ -64,7 +64,7 @@ async function insertPictures(files) {
         cx = (x + X) / 2,
         cy = (y + Y) / 2;
       assets.set(id, blob);
-      $("#tool-lasso").click();
+      setTool("lasso");
       addStrokes([
         {
           k: "img",
@@ -174,7 +174,7 @@ function setupObjects() {
   window.addEventListener("paste", (e) => {
     if (
       teacherPreview ||
-      document.querySelector("dialog[open]") ||
+      ui.busy() ||
       e.target.matches?.("input,select,textarea")
     )
       return;

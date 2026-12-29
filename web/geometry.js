@@ -44,29 +44,6 @@ let solidSelected = -1,
 function solidDefault(kind, color = 0) {
   return { kind, color, rx: 0.39, ry: -0.56, hidden: true };
 }
-function openGallery(group = "Asosiy") {
-  const gallery = $("#gallery");
-  gallery.replaceChildren();
-  for (const b of $("#shapeFilter").children)
-    b.setAttribute("aria-pressed", b.textContent === group);
-  solidGroups[group].forEach((kind, i) => {
-    const b = el("button"),
-      s = solidDefault(kind, [0, 1, 2, 3, 0, 2, 1, 4, 3, 0][i]);
-    s.hidden = false;
-    b.dataset.kind = kind;
-    b.innerHTML =
-      '<svg viewBox="-104 -104 208 208" aria-hidden="true">' +
-      SpaceMath.graphic(s) +
-      "</svg><span></span>";
-    b.lastChild.textContent = solidNames.get(kind);
-    b.onclick = () => {
-      $("#solidsDialog").close();
-      insertSolid(kind, s.color);
-    };
-    gallery.append(b);
-  });
-  gallery.scrollTop = 0;
-}
 function paintSolid(i) {
   const s = page().solids?.[i],
     g = $("#solidLayer").children[i];
@@ -177,99 +154,81 @@ function movePose(to, ms = 700) {
       poseFrame = 0;
       sendSolid(true);
     }
-    $("#unfoldBy").value = s.open;
-    if (t === 1) propsUI();
+    // The slider follows the movement.
+    propsUI();
   };
   poseFrame = requestAnimationFrame(step);
 }
-function chip(root, label, on, fn) {
-  const b = el("button");
-  b.textContent = label;
-  b.classList.toggle("active", on);
-  b.setAttribute("aria-pressed", String(on));
-  b.onclick = fn;
-  root.append(b);
-}
+// What the interface shows about the selected solid.
 function propsUI() {
   const s = selectedObject();
-  $("#solidProps").hidden = !s || !propsOpen;
-  $("#solidMore").classList.toggle("active", propsOpen);
-  if (!s || !propsOpen) return;
-  $("#unfoldBox").hidden = !SpaceMath.canOpen(s.kind);
-  $("#unfoldNote").hidden = !["sphere", "hemisphere"].includes(s.kind);
-  $("#unfold").textContent = s.open > 0.5 ? "Yig‘ish" : "Yoyish";
-  $("#unfoldBy").value = s.open || 0;
-  const root = $("#solidFeatures"),
-    show = s.show || {};
-  root.replaceChildren();
-  for (const f of SpaceMath.features(s.kind)) {
-    const now = show[f.id] || 0,
-      label = f.double && now ? f.title + (now === 1 ? " · 1" : " · hammasi") : f.title;
-    chip(root, label, now > 0, () =>
-      modifySolid((o) => {
-        const next = { ...o.show };
-        // Off, one, all, off.
-        if (now < (f.double ? 2 : 1)) next[f.id] = now + 1;
-        else delete next[f.id];
-        o.show = next;
-      }),
-    );
-  }
-  $("#joinPoints").classList.toggle("active", pointMode === "seg");
-  $("#cutPoints").classList.toggle("active", pointMode === "cut");
-  $("#cutPoints").hidden = !SpaceMath.canCut(s.kind);
-  $("#clearPoints").hidden = !s.seg?.length && !s.cut;
-  $("#pointHint").textContent = pointMode
-    ? (pointMode === "seg" ? "Ikki nuqtaga" : "Uch nuqtaga") +
-      " ketma-ket teging: " +
-      chosen.length +
-      " / " +
-      (pointMode === "seg" ? 2 : 3)
-    : "";
+  ui.set({
+    propsOpen,
+    solid: s
+      ? {
+          kind: s.kind,
+          title: solidNames.get(s.kind),
+          color: s.color,
+          hidden: s.hidden,
+          open: s.open || 0,
+          show: s.show || {},
+          own: !!(s.seg?.length || s.cut),
+          mode: solidMode,
+          spinning: !!spinFrame,
+          points: pointMode,
+          chosen: chosen.length,
+        }
+      : null,
+  });
 }
-function setupProps() {
-  $("#solidMore").onclick = () => {
-    propsOpen = !propsOpen;
-    if (!propsOpen) pointMode = null;
-    chosen = [];
-    paintSolid(solidSelected);
-    propsUI();
-  };
-  $("#closeProps").onclick = $("#solidMore").onclick;
-  for (const [label, rx, ry] of solidViews)
-    chip($("#solidViews"), label, false, () => movePose({ rx, ry }));
-  $("#unfold").onclick = () => {
-    pointMode = null;
-    chosen = [];
-    const s = selectedObject();
-    if (s.open > 0.5) movePose({ open: 0, rx: 0.39, ry: -0.56 }, 1600);
-    else movePose({ open: 1, ...SpaceMath.openPose(s.kind) }, 2200);
-  };
-  let sliding = false;
-  $("#unfoldBy").oninput = (e) => {
-    const s = selectedObject();
-    if (!s) return;
+function toggleProps() {
+  propsOpen = !propsOpen;
+  pointMode = null;
+  chosen = [];
+  paintSolid(solidSelected);
+  propsUI();
+}
+function toggleFeature(f) {
+  modifySolid((s) => {
+    const next = { ...s.show },
+      now = next[f.id] || 0;
+    // Off, one, all, off.
+    if (now < (f.double ? 2 : 1)) next[f.id] = now + 1;
+    else delete next[f.id];
+    s.show = next;
+  });
+}
+function unfold() {
+  const s = selectedObject();
+  if (!s) return;
+  pointMode = null;
+  chosen = [];
+  if (s.open > 0.5) movePose({ open: 0, rx: 0.39, ry: -0.56 }, 1600);
+  else movePose({ open: 1, ...SpaceMath.openPose(s.kind) }, 2200);
+}
+let unfolding = false;
+function unfoldTo(open, final) {
+  const s = selectedObject();
+  if (!s) return;
+  if (!unfolding) {
     stopSpin();
     stopPose();
-    if (!sliding) remember();
-    sliding = true;
+    remember();
+    unfolding = true;
     pointMode = null;
-    s.open = Number(e.target.value);
-    paintSolid(solidSelected);
-    sendSolid();
-  };
-  $("#unfoldBy").onchange = () => {
-    sliding = false;
-    sendSolid(true);
-    propsUI();
-  };
-  $("#joinPoints").onclick = () => setPointMode("seg");
-  $("#cutPoints").onclick = () => setPointMode("cut");
-  $("#clearPoints").onclick = () =>
-    modifySolid((s) => {
-      delete s.seg;
-      delete s.cut;
-    });
+    chosen = [];
+  }
+  s.open = open;
+  paintSolid(solidSelected);
+  sendSolid(final);
+  if (final) unfolding = false;
+  propsUI();
+}
+function clearPoints() {
+  modifySolid((s) => {
+    delete s.seg;
+    delete s.cut;
+  });
 }
 function selectedObject() {
   return page().solids?.[solidSelected];
@@ -277,27 +236,8 @@ function selectedObject() {
 function solidBar() {
   const s = selectedObject();
   propsUI();
-  $("#solidTools").hidden = !s;
-  $("#geometry").classList.toggle("active", !!s);
   for (const g of $("#solidLayer").children)
     g.classList.toggle("editing", +g.dataset.solid === solidSelected);
-  if (!s) return;
-  $("#solidTitle").textContent = solidNames.get(s.kind);
-  $("#tintSolid em").style.background = solidSwatches[s.color];
-  for (const [id, value] of [
-    ["hiddenSolid", s.hidden],
-    ["rotateSolid", solidMode === "turn"],
-    ["moveSolid", solidMode === "move"],
-    ["spinSolid", !!spinFrame],
-  ]) {
-    const b = $("#" + id);
-    b.classList.toggle("active", value);
-    b.setAttribute("aria-pressed", value);
-  }
-  icon($("#spinSolid"), spinFrame ? "pause" : "play");
-  $("#spinSolid").title = spinFrame
-    ? "Aylanishni to‘xtatish"
-    : "Avtomatik aylanish";
   board.classList.toggle("solidMove", solidMode === "move");
 }
 function resetGeometryUI() {
@@ -536,83 +476,49 @@ function solidMotion(e) {
   paintSolid(solidSelected);
   sendSolid();
 }
+function openSolids() {
+  clearTimeout(cubeTimer);
+  stopSpin();
+  ui.open("solids");
+}
+// Whether a drawn cube becomes a solid.
+function setCube(cube) {
+  ui.set({ cube });
+  try {
+    localStorage.setItem("smartboard.cube", String(cube));
+  } catch {}
+}
+function setSolidMode(mode) {
+  if (mode === "move") stopSpin();
+  solidMode = mode;
+  solidBar();
+}
+function tintSolid(color) {
+  modifySolid((s) => (s.color = color));
+}
+function resetSolid() {
+  stopSpin();
+  modifySolid((s) => {
+    s.rx = 0.39;
+    s.ry = -0.56;
+  });
+}
+function trashSolid() {
+  const i = solidSelected;
+  if (i < 0) return;
+  finishSolid();
+  remember();
+  page().solids.splice(i, 1);
+  drawSolids(page(), $("#solidLayer"));
+  send({ t: "solids", n: surfaceName(), solids: page().solids });
+  scheduleSave();
+  refreshButtons();
+}
 function setupSolids() {
   if (pupil) return;
-  setupProps();
-  for (const group of Object.keys(solidGroups)) {
-    const b = el("button");
-    b.textContent = group;
-    b.onclick = () => openGallery(group);
-    $("#shapeFilter").append(b);
-  }
-  $("#geometry").onclick = () => {
-    clearTimeout(cubeTimer);
-    stopSpin();
-    openGallery();
-    $("#solidsDialog").showModal();
-  };
-  $("#exitShapes").onclick = () => $("#solidsDialog").close();
-  $("#trySketch").onclick = () => {
-    $("#example").hidden = !$("#example").hidden;
-    if (!$("#example").hidden)
-      $("#example").scrollIntoView({ block: "nearest" });
-  };
-  $("#recognize").onchange = () => {
-    try {
-      localStorage.setItem("smartboard.cube", String($("#recognize").checked));
-    } catch {}
-  };
   try {
-    $("#recognize").checked =
-      localStorage.getItem("smartboard.cube") !== "false";
+    ui.set({ cube: localStorage.getItem("smartboard.cube") !== "false" });
   } catch {}
-  $("#rotateSolid").onclick = () => {
-    solidMode = "turn";
-    solidBar();
-  };
-  $("#moveSolid").onclick = () => {
-    stopSpin();
-    solidMode = "move";
-    solidBar();
-  };
-  $("#growSolid").onclick = () => modifySolid((s) => (s.size *= 1.15));
-  $("#shrinkSolid").onclick = () => modifySolid((s) => (s.size /= 1.15));
-  $("#hiddenSolid").onclick = () => modifySolid((s) => (s.hidden = !s.hidden));
-  $("#tintSolid").onclick = () =>
-    modifySolid((s) => (s.color = (s.color + 1) % solidSwatches.length));
-  $("#resetSolid").onclick = () => {
-    stopSpin();
-    modifySolid((s) => {
-      s.rx = 0.39;
-      s.ry = -0.56;
-    });
-  };
-  $("#spinSolid").onclick = toggleSpin;
-  $("#finishSolid").onclick = finishSolid;
-  $("#trashSolid").onclick = () => {
-    const i = solidSelected;
-    if (i < 0) return;
-    finishSolid();
-    remember();
-    page().solids.splice(i, 1);
-    drawSolids(page(), $("#solidLayer"));
-    send({ t: "solids", n: surfaceName(), solids: page().solids });
-    scheduleSave();
-    refreshButtons();
-  };
-  for (const selector of [
-    "#pens",
-    "#colors",
-    "#pan",
-    "#orbit",
-    "#finger",
-    "#more",
-    "#book",
-  ]) {
-    $(selector)?.addEventListener("click", () => {
-      if (solidSelected >= 0) finishSolid();
-    });
-  }
   for (const event of [
     "pointermove",
     "pointerup",
@@ -643,7 +549,7 @@ function setupSolids() {
     { passive: false },
   );
   document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && !$("dialog[open]") && solidSelected >= 0)
+    if (e.key === "Escape" && !ui.busy() && solidSelected >= 0)
       finishSolid();
   });
 }
@@ -749,7 +655,7 @@ function detectCube(ink) {
 }
 function queueCube() {
   clearTimeout(cubeTimer);
-  if (!$("#recognize").checked) return;
+  if (!ui.state.cube) return;
   const a = page(),
     last = a.ink.at(-1);
   cubeTimer = setTimeout(() => {
@@ -759,8 +665,8 @@ function queueCube() {
       pointer !== null ||
       watching() ||
       solidDrag ||
-      !$("#recognize").checked ||
-      $("dialog[open]")
+      !ui.state.cube ||
+      ui.busy()
     )
       return;
     const match = detectCube(a.ink);

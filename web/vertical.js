@@ -145,7 +145,6 @@ function fit() {
   }
   applyView();
   drawLeaves();
-  setFingerUI();
   if (rebuild) {
     clearTimeout(focusTimer);
     focusTimer = setTimeout(() => {
@@ -223,7 +222,7 @@ function togglePreview() {
     syncScroll();
     previewFocus = focusRange();
     savedScroll = scroller.scrollTop;
-    if (!$("aside").hidden) panelOpen("");
+    if (panel) panelOpen("");
     teacherPreview = true;
     document.body.classList.add("watch");
     applyView();
@@ -243,7 +242,6 @@ function setupStack() {
   const ro = new ResizeObserver(fit);
   ro.observe(stage);
   ro.observe(scroller);
-  $("#see").onclick = togglePreview;
   installContacts();
   scroller.addEventListener("scroll", handleScroll, { passive: true });
   scroller.addEventListener("wheel", stopMomentum, { passive: true });
@@ -255,7 +253,7 @@ function setupStack() {
     if (
       pupil ||
       teacherPreview ||
-      document.querySelector("dialog[open]") ||
+      ui.busy() ||
       e.target.matches("input,select,textarea,button")
     )
       return;
@@ -281,7 +279,7 @@ function setupStack() {
         e.stopPropagation();
         return;
       }
-      if (!$("aside").hidden) {
+      if (panel) {
         panelOpen("");
         e.stopPropagation();
         return;
@@ -360,7 +358,7 @@ function setupMagnifier() {
         phoneMoved = true;
         return;
       }
-      if (!$("aside").hidden) return;
+      if (panel) return;
       start = {
         x: e.clientX,
         y: e.clientY,

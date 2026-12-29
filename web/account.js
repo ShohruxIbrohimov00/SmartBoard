@@ -21,36 +21,11 @@ async function loadAccount() {
   } catch {
     // Offline or the server is away. Drawing continues without an account.
   }
-  $("#accountButton").hidden = !account?.accounts;
-  $("#accountButton span").textContent = account?.user?.name || "Kirish";
-  $("#myBooks").hidden = $("#menuShare").hidden = !account?.user;
+  ui.set({ account });
 }
-function accountUI(note = "") {
-  const user = account?.user;
-  $("#telegram").hidden = !!user;
-  $("#profile").hidden = !user;
-  $("#accountTitle").textContent = user ? user.name : "Ustoz kirishi";
-  $("#accountNote").textContent = note;
-  if (!user) return;
-  const until = new Date(user.until).toLocaleDateString("ru-RU");
-  $("#plan").textContent = user.active
-    ? (user.plan === "trial" ? "Sinov muddati " : "Obuna ") + until + " gacha"
-    : "Obuna muddati " +
-      until +
-      " da tugagan. Doska ishlaydi. Jonli dars va serverda saqlash uchun obunani uzaytiring.";
-  $("#telegramID").textContent =
-    "Telegram ID: " +
-    user.telegram +
-    (user.username ? " · @" + user.username : "");
-  $("#contact").textContent = account.contact
-    ? "Obuna uchun: " + account.contact
-    : "";
-}
-function openAccount(note, next = null) {
+function openAccount(note = "", next = null) {
   afterLogin = next;
-  $("#menu").close();
-  accountUI(note);
-  if (!$("#account").open) $("#account").showModal();
+  ui.set({ accountNote: note, dialog: "account" });
   if (!account?.user) startLogin();
 }
 function accountError(e) {
@@ -66,26 +41,24 @@ function accountError(e) {
 async function startLogin() {
   clearTimeout(loginTimer);
   if (!ticketTG || Date.now() > ticketTG.until) {
-    $("#telegramStep").hidden = true;
-    $("#telegramRetry").hidden = true;
+    ui.set({ login: null, loginFailed: false });
     try {
       ticketTG = await api("telegram/start", {});
       ticketTG.until = Date.now() + (ticketTG.seconds - 5) * 1000;
     } catch (e) {
       ticketTG = null;
-      $("#accountNote").textContent = accountError(e);
-      $("#telegramRetry").hidden = false;
+      ui.set({ accountNote: accountError(e), loginFailed: true });
       return;
     }
   }
-  $("#telegramNumber").textContent = ticketTG.number;
-  $("#telegramLink").href = ticketTG.link;
-  $("#telegramStep").hidden = false;
-  $("#telegramRetry").hidden = true;
+  ui.set({
+    login: { number: ticketTG.number, link: ticketTG.link },
+    loginFailed: false,
+  });
   loginTimer = setTimeout(checkLogin, 1500);
 }
 async function checkLogin() {
-  if (!$("#account").open || !ticketTG) return;
+  if (ui.state.dialog !== "account" || !ticketTG) return;
   let state = "wait";
   try {
     ({ state } = await api("telegram/check", { secret: ticketTG.secret }));
@@ -98,18 +71,20 @@ async function checkLogin() {
   }
   ticketTG = null;
   if (state === "ok") return loggedIn();
-  $("#telegramStep").hidden = true;
-  $("#telegramRetry").hidden = false;
-  $("#accountNote").textContent =
-    state === "no"
-      ? "Kirish bekor qilindi yoki boshqa raqam tanlandi."
-      : "Vaqt tugadi.";
+  ui.set({
+    login: null,
+    loginFailed: true,
+    accountNote:
+      state === "no"
+        ? "Kirish bekor qilindi yoki boshqa raqam tanlandi."
+        : "Vaqt tugadi.",
+  });
 }
 async function loggedIn() {
   await loadAccount();
   const next = afterLogin;
   afterLogin = null;
-  $("#account").close();
+  ui.close("account");
   await adoptAccount(!next);
   if (next) next();
 }
@@ -129,13 +104,17 @@ async function logout() {
     toast("Avval darsni tugating");
     return;
   }
-  $("#logout").disabled = true;
+  ui.set({ leaving: true });
   try {
     const saved = await pushBook();
     if (
       !saved &&
       !blankBook() &&
-      !confirm("Daftar serverga saqlanmagan. U shu qurilmada qoladi. Chiqasizmi?")
+      !(await ui.ask({
+        title: "Hisobdan chiqasizmi?",
+        text: "Daftar serverga saqlanmagan. U shu qurilmada qoladi.",
+        yes: "Chiqish",
+      }))
     )
       return;
     await api("logout", {});
@@ -143,21 +122,21 @@ async function logout() {
     inviteLabel();
     if (saved) startBlank();
     await loadAccount();
-    $("#account").close();
+    ui.close("account");
   } catch (e) {
-    $("#accountNote").textContent = accountError(e);
+    ui.set({ accountNote: accountError(e) });
   } finally {
-    $("#logout").disabled = false;
+    ui.set({ leaving: false });
   }
 }
 async function setupAccount() {
-  $("#accountButton").onclick = () => openAccount();
-  $("#telegramRetry").onclick = () => {
-    $("#accountNote").textContent = "";
-    startLogin();
-  };
-  $("#account").onclose = () => clearTimeout(loginTimer);
-  $("#logout").onclick = logout;
+  // The answer from Telegram is awaited only while the window is open.
+  let was = null;
+  ui.subscribe(() => {
+    const now = ui.state.dialog;
+    if (was === "account" && now !== was) clearTimeout(loginTimer);
+    was = now;
+  });
   setupBooks();
   await restored;
   await miniApp();

@@ -3,6 +3,7 @@
 data
 backups
 android
+ui
 deploy
 .venv
 venv
