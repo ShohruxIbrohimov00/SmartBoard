@@ -1,12 +1,33 @@
 """One teacher per room. Audio and ink fan out through bounded queues."""
 
-import asyncio, json, os, secrets, time
+import asyncio, json, logging, os, secrets, time
+from collections import deque
+from contextlib import asynccontextmanager
 from pathlib import Path
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect, Header, HTTPException
+from fastapi import (
+    FastAPI,
+    WebSocket,
+    WebSocketDisconnect,
+    Header,
+    HTTPException,
+    Request,
+)
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
-app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+log = logging.getLogger("smartboard")
+
+
+@asynccontextmanager
+async def lifespan(_):
+    if not PIN:
+        log.warning("BOARD_PIN is not set: anyone who can reach this server can teach")
+    task = asyncio.create_task(housekeeping())
+    yield
+    task.cancel()
+
+
+app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
 web = Path(__file__).parent / "web"
 app.mount("/web", StaticFiles(directory=web))
 rooms = {}
@@ -15,6 +36,75 @@ from channels import register
 register(app, rooms)
 LIMIT = 200
 PIN = os.getenv("BOARD_PIN", "")
+MAX_ROOMS = 100
+PAGE_LIMIT = 6_000_000
+# Teachers in one school often share an address, so this is per address, not per person.
+ROOMS_PER_IP = int(os.getenv("ROOMS_PER_IP", "20"))
+PIN_TRIES = 10
+WINDOW = 600
+
+
+class Throttle:
+    """At most `limit` hits per address in a sliding window."""
+
+    def __init__(self, limit):
+        self.limit = limit
+        self.hits = {}
+
+    def blocked(self, ip):
+        q = self.hits.get(ip)
+        while q and time.monotonic() - q[0] > WINDOW:
+            q.popleft()
+        if not q:
+            self.hits.pop(ip, None)
+            return False
+        return len(q) >= self.limit
+
+    def hit(self, ip):
+        self.hits.setdefault(ip, deque()).append(time.monotonic())
+
+    def prune(self):
+        for ip in list(self.hits):
+            self.blocked(ip)
+
+
+creations = Throttle(ROOMS_PER_IP)
+failures = Throttle(PIN_TRIES)
+
+
+def sweep():
+    now = time.monotonic()
+    for rid, r in list(rooms.items()):
+        if r.host or r.viewers:
+            continue
+        # A room no teacher ever entered is dropped quickly. Others wait for a return.
+        if now - r.last > (3600 if r.used else 120):
+            rooms.pop(rid, None)
+            log.info("room %s expired", rid[:6])
+
+
+async def housekeeping():
+    while True:
+        await asyncio.sleep(60)
+        try:
+            sweep()
+            creations.prune()
+            failures.prune()
+            if rooms:
+                log.info(
+                    "rooms=%d viewers=%d assets_mb=%d",
+                    len(rooms),
+                    sum(len(r.viewers) for r in rooms.values()),
+                    sum(len(a[0]) for r in rooms.values() for a in r.assets.values())
+                    // 1024**2,
+                )
+        except Exception:
+            log.exception("housekeeping failed")
+
+
+@app.get("/health")
+async def health():
+    return {"ok": True}
 
 
 @app.get("/sw.js")
@@ -88,6 +178,7 @@ class Room:
         self.locked = False
         self.messages = []
         self.ended = False
+        self.used = False
 
     def cast(self, msg, lossy=False):
         for peer in self.viewers:
@@ -223,8 +314,11 @@ class Room:
                 v.slow = False
             self.counts()
         elif kind == "stroke" and self.board:
-            if self.size + len(raw) > 6_000_000:
-                raise ValueError()
+            if self.size + len(raw) > PAGE_LIMIT:
+                # Keep the lesson alive. Clear the live preview of the refused stroke.
+                self.cast('{"t":"cancelInk"}')
+                self.host.send('{"t":"full"}')
+                return
             self.board["ink"].append(m["s"])
             self.size += len(raw)
         elif kind == "cancelInk":
@@ -239,17 +333,25 @@ class Room:
 
 
 @app.post("/api/rooms")
-async def create(x_pin: str = Header(default="")):
+async def create(request: Request, x_pin: str = Header(default="")):
+    ip = request.client.host if request.client else "?"
+    if failures.blocked(ip) or creations.blocked(ip):
+        log.warning("room creation throttled")
+        raise HTTPException(429)
     if PIN and not secrets.compare_digest(PIN.encode(), x_pin.encode()):
+        # The page first asks without a code. Only a wrong code counts as a try.
+        if x_pin:
+            failures.hit(ip)
+            log.warning("wrong teacher code")
         raise HTTPException(403)
-    now = time.monotonic()
-    for k, r in list(rooms.items()):
-        if not r.host and not r.viewers and now - r.last > 3600:
-            rooms.pop(k, None)
-    if len(rooms) >= 100:
+    sweep()
+    if len(rooms) >= MAX_ROOMS:
+        log.error("room limit reached")
         raise HTTPException(503)
+    creations.hit(ip)
     rid = secrets.token_urlsafe(16)
     room = rooms[rid] = Room()
+    log.info("room %s created", rid[:6])
     return dict(rid=rid, key=room.key)
 
 
@@ -278,6 +380,8 @@ async def live(ws: WebSocket, rid: str):
                 return await ws.close(4403)
             previous = room.host
             room.host = peer
+            room.used = True
+            log.info("room %s teacher joined", rid[:6])
             if previous:
                 asyncio.create_task(previous.ws.close(4409))
             room.mic = False
@@ -323,17 +427,28 @@ async def live(ws: WebSocket, rid: str):
                         room.cast(audio, True)
                 else:
                     raw = pkt["text"]
-                    if len(raw) > 6_000_000:
-                        raise ValueError()
+                    if len(raw) > PAGE_LIMIT:
+                        peer.send('{"t":"full"}')
+                        continue
                     m = json.loads(raw)
                     if m.get("t") == "end":
                         room.ended = True
+                        log.info("room %s ended", rid[:6])
                         rooms.pop(rid, None)
                         for viewer in list(room.viewers):
                             asyncio.create_task(viewer.ws.close(4410))
                         await ws.close(4410)
                         break
-                    room.apply(m, raw)
+                    try:
+                        room.apply(m, raw)
+                    except (TypeError, ValueError, KeyError, AttributeError):
+                        # One bad message must not end the lesson for everybody.
+                        log.exception("room %s rejected %r", rid[:6], m.get("t"))
+                        peer.send(
+                            encode(
+                                dict(t="notice", text="Oxirgi amal uzatilmadi.")
+                            )
+                        )
             elif peer in room.viewers:
                 if rate > 12 or len(pkt.get("text") or "") > 2400:
                     raise ValueError()
@@ -350,7 +465,8 @@ async def live(ws: WebSocket, rid: str):
                 break
     except (WebSocketDisconnect, RuntimeError, OSError):
         pass
-    except (TypeError, ValueError, KeyError, AttributeError, TimeoutError):
+    except (TypeError, ValueError, KeyError, AttributeError, TimeoutError) as e:
+        log.warning("room %s closed a connection: %s", rid[:6], type(e).__name__)
         await ws.close(4400)
     finally:
         if peer.video:
@@ -362,6 +478,8 @@ async def live(ws: WebSocket, rid: str):
             room.mic = False
             room.cam = {"on": False}
             room.cast(room.state())
+            if not room.ended:
+                log.info("room %s teacher left", rid[:6])
         room.viewers.discard(peer)
         room.last = time.monotonic()
         room.counts()
@@ -369,6 +487,10 @@ async def live(ws: WebSocket, rid: str):
 
 if __name__ == "__main__":
     import uvicorn
+
+    logging.basicConfig(
+        level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s"
+    )
 
     uvicorn.run(
         app,

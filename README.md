@@ -60,6 +60,8 @@ python3 -m venv .venv
 
 Boshqa qurilmalar uchun domen, HTTPS va WebSocket proksisi kerak. Ustoz kodini BOARD_PIN muhit o‘zgaruvchisida belgilang. Bu kod faqat yangi xona ochishni cheklaydi. O‘quvchi havolasini olgan har kim istalgan ism bilan kira oladi. Haqiqiy pullik kurs uchun foydalanuvchi hisobi, obuna, darsga kirish huquqi va serverdagi doimiy saqlashni alohida joriy qilish kerak.
 
+Bitta manzildan 10 daqiqada 20 tagacha xona ochiladi, ustoz kodini 10 marta xato kiritish mumkin. Bir maktabda ustozlar ko‘p bo‘lsa, ROOMS_PER_IP qiymatini oshiring. `/health` manzili server ishlayotganini bildiradi. Jurnal terminalga chiqadi, unda ism, xabar va kalitlar yo‘q.
+
 Bitta serverda app.py ni bitta jarayon sifatida ishlating. Caddy orqali namunaviy sozlama quyida. Manzilni o‘z domeningizga almashtiring.
 
 ```text
@@ -70,6 +72,11 @@ doska.example.com {
 
 Ustoz ham domen orqali kirishi kerak. Proxy asl Host sarlavhasini saqlashi zarur. Tashqi darsdan avval mobil internetda ovozni tekshiring. Chrome yoki Edge tavsiya etiladi. iPad/Safari sinovdan o‘tmagan. Ovoz uchun AudioEncoder yoki AudioDecoder orqali Opus qo‘llovi zarur. Telefon ekranini ochiq tuting.
 
+
+## Darsga qaytish va to‘lgan bet
+
+- Ustoz oynani yopib qo‘ysa, shu brauzerda SmartBoardni qayta ochib **Darsga qaytish** tugmasini bosadi. O‘quvchilar xonada kutib turadi. O‘quvchisiz bo‘sh xona ustoz chiqqach 1 soat saqlanadi. Server qayta ishga tushsa xona tiklanmaydi.
+- Bir betdagi yozuvlar taxminan 6 MB dan oshsa, dars uzilmaydi. Yangi chiziqlar ustoz daftarida qoladi, lekin o‘quvchilarga ko‘rinmaydi va ogohlantirish chiqadi. Yangi varaq oching.
 
 ## Hujjatlar va yozuvlar
 
@@ -94,6 +101,7 @@ Server bitta jarayonda RAMda ishlaydi. Server qayta ishga tushsa yangi xona yara
 
 - **python load_test.py** bilan 200 ulanish, 201-ulanishni rad etish, doska, 3D burilish va audio paketlar tekshiriladi.
 - **python video_test.py** bilan 200 virtual tinglovchi, alohida video kanallari va bitta tinglovchining kechikishiga moslashish tekshiriladi. Sintetik paketlardan foydalanadi. Bu 200 ta haqiqiy planshetda o‘tkazilgan sinov emas.
+- **python reliability_test.py** bilan xona limiti, to‘lgan bet, noto‘g‘ri xabar va ustozning qaytishi tekshiriladi. BOARD_PIN qo‘yilgan bo‘lsa, ikkala terminalda bir xil bo‘lsin.
 - Real darsga chiqishdan oldin kamida ikkita mobil operator, planshet, tashqi kamera, 30 daqiqalik ovoz va sahifa o‘zgarishini sinash kerak. Hozirgi versiya mahalliy pilot uchun.
 
 ## Kutubxonalar

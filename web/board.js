@@ -133,6 +133,35 @@ if (!pupil) {
     room = JSON.parse(sessionStorage.getItem("smartboard.live"));
   } catch {}
 }
+// A copy outlives the tab, so the teacher can return after closing it.
+const LAST_ROOM = "smartboard.lastRoom";
+function lastRoom() {
+  try {
+    const r = JSON.parse(localStorage.getItem(LAST_ROOM));
+    return r?.rid && r.key && Date.now() - r.start < 12 * 3600e3 ? r : null;
+  } catch {
+    return null;
+  }
+}
+function rememberRoom(r) {
+  sessionStorage.setItem("smartboard.live", JSON.stringify(r));
+  try {
+    localStorage.setItem(LAST_ROOM, JSON.stringify(r));
+  } catch {}
+}
+function forgetRoom(everywhere) {
+  sessionStorage.removeItem("smartboard.live");
+  // Another tab may have taken over or started a newer lesson.
+  if (everywhere && lastRoom()?.rid === room?.rid)
+    localStorage.removeItem(LAST_ROOM);
+}
+function inviteLabel() {
+  $("#invite span").textContent = room
+    ? "Taklif qilish"
+    : lastRoom()
+      ? "Darsga qaytish"
+      : "Jonli dars";
+}
 function scheduleSave() {
   clearTimeout(saveTimer);
   saveTimer = setTimeout(save, 300);
@@ -213,17 +242,40 @@ function render(n = pageNo, total = pages.length) {
   $("#counter").textContent = n + 1 + " / " + total;
   refreshButtons();
 }
+// Server refuses pages over 6,000,000 characters. Leave room for the envelope.
+const PAGE_LIMIT = 5900000;
+let fullWarned = 0;
+function warnFull() {
+  if (Date.now() - fullWarned < 8000) return;
+  fullWarned = Date.now();
+  toast(
+    "Bet to‘ldi. Yangi yozuvlar o‘quvchilarga ko‘rinmaydi. Yangi varaq oching.",
+  );
+}
 function publish() {
-  if (
-    send({
-      t: "page",
-      ...page(),
-      n: pageNo,
-      total: pages.length,
-      focus: focusRange(),
-    })
-  )
-    uploadAsset(page());
+  if (!online || ws?.readyState !== 1) return;
+  const m = {
+    t: "page",
+    ...page(),
+    n: pageNo,
+    total: pages.length,
+    focus: focusRange(),
+  };
+  let raw = JSON.stringify(m);
+  if (raw.length > PAGE_LIMIT) {
+    // Send what fits. Everything stays in the teacher's own notebook.
+    let left = PAGE_LIMIT - JSON.stringify({ ...m, ink: [] }).length;
+    let n = 0;
+    for (const s of m.ink) {
+      left -= JSON.stringify(s).length + 1;
+      if (left < 0) break;
+      n++;
+    }
+    raw = JSON.stringify({ ...m, ink: m.ink.slice(0, n) });
+    warnFull();
+  }
+  ws.send(raw);
+  uploadAsset(page());
 }
 function sync() {
   render();
@@ -676,6 +728,9 @@ function handle(m) {
       page().view = m.view;
       applyView();
       break;
+    case "full":
+      warnFull();
+      break;
     case "ready":
       online = true;
       publish();
@@ -760,7 +815,7 @@ function handle(m) {
       break;
   }
 }
-function closeRoom(reason) {
+function closeRoom(reason, code) {
   online = false;
   ended = true;
   stopCamera();
@@ -775,9 +830,9 @@ function closeRoom(reason) {
   status("Dars tugadi");
   $("#time").textContent = "";
   if (!pupil) {
-    sessionStorage.removeItem("smartboard.live");
+    forgetRoom([4403, 4404, 4410].includes(code));
     room = null;
-    $("#invite span").textContent = "Jonli dars";
+    inviteLabel();
     students = [];
     renderPeople();
     $("#slow b").textContent = "0";
@@ -832,6 +887,7 @@ function connect() {
           4410: "Dars tugadi",
           4429: "Xona to‘ldi",
         }[e.code],
+        e.code,
       );
       return;
     }
@@ -862,6 +918,16 @@ async function begin(show = true) {
     return;
   }
   if ($("#invite").disabled) return;
+  const previous = lastRoom();
+  if (previous) {
+    room = previous;
+    ended = false;
+    rememberRoom(room);
+    inviteLabel();
+    await restored;
+    connect();
+    return;
+  }
   $("#invite").disabled = true;
   try {
     let resp = await fetch("/api/rooms", { method: "POST" });
@@ -875,12 +941,16 @@ async function begin(show = true) {
     }
     if (!resp.ok)
       throw Error(
-        resp.status === 403 ? "Kirish kodi xato" : "Xona yaratilmadi",
+        {
+          403: "Kirish kodi xato",
+          429: "Juda ko‘p urinish. 10 daqiqadan keyin qayta urining.",
+          503: "Server band. Birozdan keyin urining.",
+        }[resp.status] || "Xona yaratilmadi",
       );
     room = { ...(await resp.json()), start: Date.now() };
     ended = false;
-    sessionStorage.setItem("smartboard.live", JSON.stringify(room));
-    $("#invite span").textContent = "Taklif qilish";
+    rememberRoom(room);
+    inviteLabel();
     connect();
     if (show) invite();
   } catch (e) {
@@ -949,9 +1019,9 @@ if (pupil) {
     item.inert = true;
     item.hidden = true;
   }
-} else if (room) {
-  $("#invite span").textContent = "Taklif qilish";
-  restored.then(connect);
+} else {
+  inviteLabel();
+  if (room) restored.then(connect);
 }
 setInterval(() => {
   if (started) {
