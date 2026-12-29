@@ -1,6 +1,6 @@
 # SmartBoard 0.5
 
-Ustoz yozadi va gapiradi. O‘quvchilar havoladan kirib tinglashadi, ustoz qabulni ochganda o‘z ismi bilan savol berishadi. Doska va ovoz shu server orqali tarqaladi. Ustoz ixtiyoriy ravishda kamera yoqadi. SmartBoard ekran tasvirini olmaydi va videoni arxivga yozmaydi.
+Ustoz yozadi va gapiradi. O‘quvchilar havoladan kirib tinglashadi, ustoz qabulni ochganda o‘z ismi bilan savol berishadi. Doska va ovoz shu server orqali tarqaladi. Ustoz ixtiyoriy ravishda kamera yoqadi. SmartBoard ekran tasvirini olmaydi. Dars xohishga ko‘ra yozib olinadi: video emas, ovoz va doska harakatlari saqlanadi.
 
 ## Planshetda yozish
 
@@ -171,6 +171,16 @@ Internetga joylash: `deploy/README.md`. Ustozlar uchun Android ilova: `android/R
 - Ustoz oynani yopib qo‘ysa, shu brauzerda SmartBoardni qayta ochib **Darsga qaytish** tugmasini bosadi. O‘quvchilar xonada kutib turadi. O‘quvchisiz bo‘sh xona ustoz chiqqach 1 soat saqlanadi. PostgreSQL ulangan bo‘lsa, server qayta ishga tushganda ham dars o‘zi tiklanadi. Savollar va so‘rovlar tarixi server qayta ishga tushganda tiklanmaydi. Bazasiz rejimda xona yo‘qoladi.
 - Bir betdagi yozuvlar taxminan 6 MB dan oshsa, dars uzilmaydi. Yangi chiziqlar ustoz daftarida qoladi, lekin o‘quvchilarga ko‘rinmaydi va ogohlantirish chiqadi. Yangi varaq oching.
 
+## Darsni yozib olish
+
+- Dars paytida **Yozib olish**ni bosing. Yana bossangiz yoki dars tugasa, yozuv yopiladi va havolasi chiqadi. Keyin **Sozlamalar → Yozib olingan darslar**dan topasiz.
+- Ustozning ovozi va o‘quvchilarga ko‘ringan doska yoziladi. Kamera, savollar va o‘quvchilarning ismi yozilmaydi. O‘quvchilarga yozib olish boshlangani haqida xabar chiqadi.
+- O‘quvchi `/r/...` havolasida darsni ko‘radi: to‘xtatadi, kerakli joyga o‘tadi, 2 baravargacha tezlatadi. **Havolani olgan har kim yozuvni ocha oladi.** Yozuv o‘chirilsa havola ham ishlamaydi.
+- Bir soatlik ovoz taxminan 11 MB. Chizma va fayllar alohida qo‘shiladi. Bitta ustozga joy `RECORD_MB` bilan belgilanadi, odatda 2048. Joy tugasa yozish to‘xtaydi, dars davom etadi.
+- Ustoz uzilib qaytsa, yozuv davom etadi, kutish vaqti yozilmaydi. Server birdan o‘chsa, oxirgi bir necha soniya yo‘qoladi va qaytgach yangi yozuv boshlanadi.
+- Fayllar `DATA_DIR/records` papkasida. Hisobsiz rejimda ro‘yxat kaliti dars o‘tilgan brauzerda turadi, brauzer xotirasi tozalansa ro‘yxat yo‘qoladi.
+- Ijro uchun Ogg Opus kerak: Chrome, Edge, Firefox yoki yangi Safari. iPhone va iPad’da sinalmagan.
+
 ## Hujjatlar va yozuvlar
 
 - **Daftar → Fayl qo‘shish** orqali PDF, PNG, JPG, WebP va GLB tanlang. Birinchi import boshlang‘ich bo‘sh bet o‘rnini oladi. Keyingi fayllar oxiriga yoki tanlangan betdan oldin yoki keyin tushadi. Daftardagi varaqlarni tanlab strelkalar bilan siljiting. Sichqoncha bilan sudrash ham mumkin. «Nusxa» betni yozuvlari bilan ko‘paytiradi. «Ochish» betga o‘tadi.
@@ -196,6 +206,7 @@ Server bitta jarayonda ishlaydi. Ishlayotgan mahalliy serverga nisbatan ikkinchi
 - **python video_test.py** bilan 200 virtual tinglovchi, alohida video kanallari va bitta tinglovchining kechikishiga moslashish tekshiriladi. Sintetik paketlardan foydalanadi. Bu 200 ta haqiqiy planshetda o‘tkazilgan sinov emas.
 - **python reliability_test.py** bilan xona limiti, to‘lgan bet, noto‘g‘ri xabar va ustozning qaytishi tekshiriladi. BOARD_PIN qo‘yilgan bo‘lsa, ikkala terminalda bir xil bo‘lsin.
 - **python questions_test.py** bilan savol qabuli, limit, «Menda ham shu savol», so‘rov va qayta ulanish 100 ta ulanishda tekshiriladi. Boshqa portdagi server uchun BOARD_TEST=127.0.0.1:PORT bering.
+- **python records_test.py** bilan darsni yozib olish, yozuvga o‘quvchi ma’lumoti tushmasligi va uni faqat egasi o‘chira olishi tekshiriladi.
 - **python account_test.py** bilan Telegram orqali kirish, obuna va bitta hisobda bitta dars qoidasi tekshiriladi. **python books_test.py** daftarlarni serverda saqlashni tekshiradi. Ikkalasi o‘z serverini va soxta Telegramni o‘zi ishga tushiradi, faqat DATABASE_URL kerak. Haqiqiy baza emas, sinov bazasini bering: books_test.py eski fayllarni tozalaydi.
 - Real darsga chiqishdan oldin kamida ikkita mobil operator, planshet, tashqi kamera, 30 daqiqalik ovoz va sahifa o‘zgarishini sinash kerak. Hozirgi versiya mahalliy pilot uchun.
 

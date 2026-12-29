@@ -145,12 +145,15 @@ async function fetchFile(id) {
 }
 async function findFile(id) {
   if (assets.has(id)) return assets.get(id);
-  if (!pupil || !room) throw Error("Fayl topilmadi");
+  if (!pupil || !(room || replay)) throw Error("Fayl topilmadi");
   const wanted = () =>
     [parent(), ...sheets.values()].some((a) => fileIDs(a).includes(id));
   for (let i = 0; i < 8; i++) {
     if (!wanted()) return null;
-    const r = await fetch("/asset/" + room.rid + "/" + id, { priority: "low" });
+    const r = await fetch(
+      (replay ? "/record/" + location.pathname.split("/")[2] + "/asset/" : "/asset/" + room.rid + "/") + id,
+      { priority: "low" },
+    );
     if (r.status === 200) {
       const blob = await r.blob();
       assets.set(id, blob);

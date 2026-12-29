@@ -47,6 +47,9 @@ main {
 :is(.audience, .watch) :is(#top, #tools, #foot, #over, #hint) {
   display: none !important;
 }
+:root .replay #foot {
+  display: block !important;
+}
 :is(.audience, .watch) #workspace {
   padding: 0;
   gap: 0;

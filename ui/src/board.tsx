@@ -6,6 +6,7 @@ import { toast, Toaster } from "sonner";
 import { Button, Field, TipProvider, useUI, Window } from "./kit";
 import { Join, Panel } from "./lesson";
 import { place } from "./place";
+import { Player } from "./records";
 
 const Teacher = lazy(() => import("./teacher"));
 function Question({ q }: { q: Ask }) {
@@ -95,7 +96,7 @@ function App() {
           <Teacher />
         </Suspense>
       )}
-      {createPortal(<Panel />, place("side"))}
+      {replay ? createPortal(<Player />, place("foot")) : createPortal(<Panel />, place("side"))}
       <Windows />
       <Toasts />
     </TipProvider>

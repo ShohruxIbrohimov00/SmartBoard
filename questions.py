@@ -38,7 +38,7 @@ class Questions:
 
     def broadcast(self, **fields):
         raw = packet(**fields)
-        self.room.cast(raw)
+        self.room.cast(raw, keep=False)
         if self.room.host:
             self.room.host.send(raw)
 

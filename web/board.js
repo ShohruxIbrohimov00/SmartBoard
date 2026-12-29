@@ -1,5 +1,6 @@
 "use strict";
 document.body.classList.toggle("student", pupil);
+document.body.classList.toggle("replay", replay);
 // Buttons on the solution window. Everything else is drawn by the interface.
 const icons = {
   pen: "M3 21l5-1L21 7l-4-4L4 16zM14 6l4 4",
@@ -630,6 +631,8 @@ function handle(m) {
       publish(true);
       send({ t: "mic", on: !!mic });
       announceCamera();
+      // After a server restart the recording goes on as a new one.
+      if (ui.state.recording) askRecord(true);
       started = room.start;
       status("Jonli", true);
       ui.set({ online });
@@ -695,6 +698,9 @@ function handle(m) {
     case "qa":
       receiveQuestions(m);
       break;
+    case "rec":
+      receiveRecord(m);
+      break;
     case "notice":
       toast(m.text);
       break;
@@ -725,6 +731,10 @@ function closeRoom(reason, code) {
     ui.set({ panel });
     ui.close("invite");
     toast(reason);
+    if (ui.state.recording) {
+      ui.set({ recording: false });
+      if (code === 4410) openRecords();
+    }
     return;
   }
   ui.set({ finish: reason, dialog: "done" });
@@ -893,7 +903,10 @@ function joinLesson(name, noVideo) {
   connect();
   toggleAudio();
 }
-if (pupil) {
+if (replay) {
+  $("#hint").textContent = "";
+  startReplay();
+} else if (pupil) {
   $("#hint").textContent = "Ustoz doskasi";
   ui.open("join");
 } else {

@@ -2,6 +2,7 @@ import {
   BookOpen,
   ChevronLeft,
   ChevronRight,
+  CircleDot,
   Hand,
   LogOut,
   MessageSquare,
@@ -73,7 +74,7 @@ function Call({
     <Button
       look={tone ?? "quiet"}
       {...rest}
-      className="relative h-12 min-w-16 flex-col gap-0.5 px-2 text-[11.5px] leading-none max-[420px]:min-w-14 [@media(max-height:550px)]:h-10"
+      className="relative h-12 min-w-16 flex-col gap-0.5 px-2 text-[11.5px] leading-none max-[420px]:min-w-0 max-[420px]:px-1 max-[420px]:text-[10.5px] [@media(max-height:550px)]:h-10"
     >
       <Icon size={21} strokeWidth={1.8} />
       {text}
@@ -97,6 +98,7 @@ function Calls() {
     students = useUI((s) => s.students),
     questions = useUI((s) => s.questions),
     mode = useUI((s) => s.qa.mode),
+    recording = useUI((s) => s.recording),
     panel = useUI((s) => s.panel);
   return (
     <div className={cn(group, "gap-1")}>
@@ -108,6 +110,14 @@ function Calls() {
         on={sound}
         disabled={soundBusy}
         onClick={pressAudio}
+      />
+      <Call
+        id="record"
+        icon={CircleDot}
+        text={recording ? "Yozilmoqda" : "Yozib olish"}
+        tone={recording ? "danger" : undefined}
+        on={recording}
+        onClick={pressRecord}
       />
       <Call
         id="members"

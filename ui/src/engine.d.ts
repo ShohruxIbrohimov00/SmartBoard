@@ -16,6 +16,7 @@ type Question = {
   mark?: BoardMark; status: "new" | "done" | "later"; pinned?: boolean; preview?: boolean; at: number;
 };
 type Book = { id: string; title: string; pages: number; updated_at: string };
+type Recording = { id: string; title: string; created: number; ms: number; size: number; live: boolean };
 type User = {
   id: number;
   name: string;
@@ -112,6 +113,10 @@ type State = {
   sound: boolean;
   soundBusy: boolean;
   finish: string;
+  recording: boolean;
+  records: { records: Recording[]; quota: number } | null;
+  recordsFailed: boolean;
+  player: { ready: boolean; playing: boolean; note: string; title: string; now: number; total: number; rate: number };
   cam: { on: boolean; mode: string; round: boolean; size: number; side: number };
   camVisible: boolean;
   camStatus: string;
@@ -145,6 +150,7 @@ declare const ui: {
   toast(text: string): void;
 };
 declare const pupil: boolean;
+declare const replay: boolean;
 declare const pages: Page[];
 declare const SIZES: Record<string, number[]>;
 declare const solidGroups: Record<string, string[]>;
@@ -216,6 +222,13 @@ declare function saveQuestionDraft(draft: State["questionDraft"]): void;
 declare function setMarking(on: boolean): void;
 declare function askQuestion(): void;
 declare function send(data: object): boolean;
+// Recorded lessons
+declare function pressRecord(): void;
+declare function openRecords(): void;
+declare function deleteRecord(r: Recording): void;
+declare function playTape(): void;
+declare function seekTape(ms: number): void;
+declare function rateTape(rate: number): void;
 
 declare function pressAudio(): void;
 declare function openCamera(): void;

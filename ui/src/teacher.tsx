@@ -6,6 +6,7 @@ import { Header } from "./header";
 import { Button, useUI, Window } from "./kit";
 import { CameraWindow, CopyRow } from "./invite";
 import { place } from "./place";
+import { Records } from "./records";
 import { Settings, TabletWindow } from "./settings";
 import { Gallery, SolidBar, SolidProps } from "./solids";
 import { Toolbar, ToolOptions } from "./toolbar";
@@ -46,6 +47,9 @@ function Windows() {
       </Window>
       <Window {...is("books")} title="Daftarlarim" wide>
         <Books />
+      </Window>
+      <Window {...is("records")} title="Yozib olingan darslar">
+        <Records />
       </Window>
       <Window {...is("account")} title={user ? user.name : "Ustoz kirishi"}>
         <Account />

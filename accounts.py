@@ -266,7 +266,7 @@ async def find_room(rid):
     if not pool or not re.fullmatch(r"[\w-]{22}", rid):
         return None
     return await pool.fetchrow(
-        f"""select key from rooms where id = $1 and ended_at is null
+        f"""select key, owner from rooms where id = $1 and ended_at is null
             and last_seen > now() - interval '{RESUME}'""",
         rid,
     )

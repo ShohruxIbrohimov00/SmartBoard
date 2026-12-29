@@ -28,6 +28,8 @@ async def lifespan(_):
     if accounts.pool:
         tasks.append(asyncio.create_task(telegram.run()))
     yield
+    for room in list(rooms.values()):
+        await stop_record(room)
     for task in tasks:
         task.cancel()
     await asyncio.gather(*tasks, return_exceptions=True)
@@ -39,7 +41,7 @@ web = Path(__file__).parent / "web"
 mimetypes.add_type("application/manifest+json", ".webmanifest")
 app.mount("/web", StaticFiles(directory=web))
 rooms = {}
-import accounts, books, telegram
+import accounts, books, records, telegram
 from questions import Questions
 from channels import drop_files, purge_files, register, stored_files
 
@@ -57,7 +59,7 @@ async def find(rid):
     files = await asyncio.to_thread(stored_files, rid)
     # Another connection may have restored it meanwhile.
     if rid not in rooms:
-        room = rooms[rid] = Room(rid, row["key"])
+        room = rooms[rid] = Room(rid, row["key"], row["owner"])
         room.assets = files
         room.used = True
         log.info("room %s restored", rid[:6])
@@ -104,6 +106,14 @@ failures = Throttle(PIN_TRIES)
 throttles = [creations, failures, *telegram.register(app, Throttle)]
 accounts.register(app)
 books.register(app)
+records.register(app)
+
+
+async def stop_record(room):
+    rec, room.rec = room.rec, None
+    if rec:
+        await rec.finish()
+    return rec
 
 
 async def close_room(rid):
@@ -111,6 +121,7 @@ async def close_room(rid):
     room = rooms.pop(rid, None)
     if room:
         room.ended = True
+        await stop_record(room)
         for peer in [room.host, *room.viewers]:
             if peer:
                 asyncio.create_task(peer.ws.close(4410))
@@ -207,6 +218,7 @@ async def shared_book():
 
 @app.get("/")
 @app.get("/s/{rid}")
+@app.get("/r/{rid}")
 async def index():
     return FileResponse(
         web / "index.html",
@@ -251,8 +263,10 @@ class Peer:
 
 
 class Room:
-    def __init__(self, rid, key):
+    def __init__(self, rid, key, owner="local"):
         self.rid = rid
+        self.owner = owner
+        self.rec = None
         self.key = key  # SHA-256 of the teacher's key
         self.host = None
         self.viewers = set()
@@ -311,7 +325,9 @@ class Room:
         self.sizes[a["n"]] = size
         self.cast(raw)
 
-    def cast(self, msg, lossy=False):
+    def cast(self, msg, lossy=False, keep=True, key=False):
+        if keep and self.rec:
+            self.rec.write(msg, key)
         for peer in self.viewers:
             peer.send(msg, lossy)
 
@@ -338,6 +354,14 @@ class Room:
                 cam=self.cam,
             )
         )
+
+    def recording(self):
+        return encode(dict(t="rec", on=bool(self.rec), id=self.rec and self.rec.id))
+
+    async def end_record(self):
+        await stop_record(self)
+        if self.host:
+            self.host.send('{"t":"rec","on":false,"saved":true}')
 
     def apply(self, m, raw):
         kind = m["t"]
@@ -397,7 +421,7 @@ class Room:
             return
         if kind == "camera":
             self.cam = m["cam"]
-            self.cast(self.state())
+            self.cast(self.state(), keep=False)
             return
         if kind in ("pose", "view"):
             if a and a.get("aid") == m.get("aid"):
@@ -406,6 +430,15 @@ class Room:
             return
         if kind == "qa":
             self.qa.teacher(m)
+            return
+        if kind == "rec":
+            if m["on"]:
+                if not self.rec:
+                    self.rec = records.start(self, m.get("title"))
+                    self.cast(encode(dict(t="notice", text="Dars yozib olinmoqda")), keep=False)
+                self.host.send(self.recording())
+            elif self.rec:
+                asyncio.create_task(self.end_record())
             return
         if kind in ("page", "sheet"):
             if m.get("image") and not str(m["image"]).startswith(
@@ -433,7 +466,7 @@ class Room:
                 }
         elif kind == "mic":
             self.mic = bool(m["on"])
-            self.cast(self.state())
+            self.cast(self.state(), keep=False)
             return
         elif kind == "stroke" and a:
             if self.sizes[a["n"]] + len(raw) > PAGE_LIMIT:
@@ -451,7 +484,7 @@ class Room:
             return
         else:
             return
-        self.cast(raw)
+        self.cast(raw, key=kind == "page")
 
 
 @app.post("/api/rooms")
@@ -492,7 +525,7 @@ async def create(request: Request, x_pin: str = Header(default="")):
                 rooms[rid].key = accounts.digest(key)
             return dict(rid=rid, key=key)
     creations.hit(ip)
-    rooms[rid] = Room(rid, accounts.digest(key))
+    rooms[rid] = Room(rid, accounts.digest(key), user["id"] if user else "local")
     log.info("room %s created", rid[:6])
     return dict(rid=rid, key=key)
 
@@ -534,7 +567,10 @@ async def live(ws: WebSocket, rid: str):
             room.mic = False
             room.cam = {"on": False}
             peer.send('{"t":"ready"}')
-            room.cast(room.state())
+            if room.rec:
+                room.rec.clock(True)
+            peer.send(room.recording())
+            room.cast(room.state(), keep=False)
         else:
             if len(room.viewers) >= LIMIT:
                 return await ws.close(4429)
@@ -607,9 +643,11 @@ async def live(ws: WebSocket, rid: str):
         if peer is room.host:
             room.host = None
             room.qa.switch()
+            if room.rec:
+                room.rec.clock(False)
             room.mic = False
             room.cam = {"on": False}
-            room.cast(room.state())
+            room.cast(room.state(), keep=False)
             if not room.ended:
                 log.info("room %s teacher left", rid[:6])
         room.viewers.discard(peer)

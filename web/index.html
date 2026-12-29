@@ -8,7 +8,7 @@
     />
     <meta name="referrer" content="no-referrer" />
     <script>
-      if (location.pathname.startsWith("/s/"))
+      if (/^\/[sr]\//.test(location.pathname))
         document.documentElement.classList.add("audience");
     </script>
     <title>SmartBoard: jonli doska</title>
@@ -141,6 +141,7 @@
     <script src="/web/books.js"></script>
     <script src="/web/account.js"></script>
     <script src="/web/questions.js"></script>
+    <script src="/web/replay.js"></script>
     <script src="/web/board.js"></script>
     <script type="module" src="/web/ui/board.js"></script>
   </body>

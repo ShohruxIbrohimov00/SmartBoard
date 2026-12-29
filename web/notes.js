@@ -2,7 +2,9 @@
 // Solution sheets. A mark on a page (page.notes: id, x, y, label) opens a sheet: a page
 // of its own, shown in a window over the book. Sheets are saved and sent one by one, so
 // a book page with many solutions stays small.
-const pupil = location.pathname.startsWith("/s/");
+// A recorded lesson is watched like a live one, without a connection.
+const replay = location.pathname.startsWith("/r/");
+const pupil = replay || location.pathname.startsWith("/s/");
 let sheets = new Map(),
   openNote = null, // The sheet in the window.
   front = null; // The same id while the teacher works in the window, else null.

@@ -1,4 +1,4 @@
-import { Eraser, FileDown, FilePlus2, PenLine, Share2, Trash2 } from "lucide-react";
+import { CircleDot, Eraser, FileDown, FilePlus2, PenLine, Share2, Trash2 } from "lucide-react";
 import { useRef, useState } from "react";
 import { Button, Choice, cn, Label, Segments, Slide, Toggle, useUI } from "./kit";
 
@@ -54,6 +54,9 @@ export function Settings() {
       <div className="-mx-3 flex flex-col border-t border-line pt-3">
         <Button id="tabletMenu" className={row} onClick={() => ui.open("tablet")}>
           <PenLine size={20} /> Stilus va kaft himoyasi
+        </Button>
+        <Button id="menuRecords" className={row} onClick={openRecords}>
+          <CircleDot size={20} /> Yozib olingan darslar
         </Button>
         {user && (
           <Button id="menuShare" className={row} onClick={() => shareBook(true)}>

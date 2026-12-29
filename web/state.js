@@ -62,6 +62,11 @@ const ui = (() => {
     sound: false,
     soundBusy: false,
     finish: "",
+    // Recorded lessons
+    recording: false,
+    records: null,
+    recordsFailed: false,
+    player: { ready: false, playing: false, note: "Yozuv yuklanmoqda…", title: "", now: 0, total: 0, rate: 1 },
     // Camera
     cam: { on: false, mode: "float", round: true, size: 24, side: 30 },
     camVisible: false,

@@ -154,7 +154,7 @@ def register(app, find):
             await asyncio.to_thread(drop_files, rid)
             raise HTTPException(404)
         room.assets[aid] = (len(data), mime)
-        room.cast(json.dumps({"t": "asset", "aid": aid}))
+        room.cast(json.dumps({"t": "asset", "aid": aid}), keep=False)
         return {"ok": True}
 
     @app.get("/asset/{rid}/{aid}")
