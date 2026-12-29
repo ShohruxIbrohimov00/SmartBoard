@@ -159,6 +159,7 @@ function applyView() {
     "%) scale(" +
     z +
     ")";
+  if (picked) drawPicked();
   $("#zoom").textContent = Math.round(z * 100) + "%";
   $("#less").disabled = z <= 1;
   $("#moreZoom").disabled = z >= 5;

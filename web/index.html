@@ -107,7 +107,9 @@
                     />
                     <g id="solidLayer"></g>
                     <g id="strokes"></g>
+                    <g id="laserLayer"></g>
                     <g id="temp"></g>
+                    <g id="selection"></g>
                   </svg>
                   <canvas id="wetInk" hidden aria-hidden="true"></canvas>
                   <div id="hint">
@@ -117,6 +119,19 @@
               </div>
             </div>
             <div id="camAnchor"></div>
+            <div id="context" hidden>
+              <div id="eraseOptions">
+                <button id="erasePart">Qisman o‘chirish</button>
+                <button id="eraseWhole">Butun chiziq</button>
+              </div>
+              <div id="lassoOptions">
+                <span id="lassoHint">Yozuvni o‘rab chizing yoki ustiga teging</span>
+                <button id="twinInk" class="needsPick">Ko‘paytirish</button>
+                <button id="copyInk" class="needsPick">Nusxa olish</button>
+                <button id="pasteInk">Qo‘yish</button>
+                <button id="deleteInk" class="needsPick danger">O‘chirish</button>
+              </div>
+            </div>
           </div>
           <div class="tools master">
             <div id="pens"></div>
@@ -128,6 +143,7 @@
             >
               <i data-i="cube"></i>3D
             </button>
+            <div id="sizes"></div>
             <div id="colors"></div>
             <button
               id="undo"
@@ -526,8 +542,12 @@
       </div>
       <label
         >Qalam qalinligi
-        <input id="width" type="range" min="2" max="14" value="5"
+        <input id="width" type="range" min="1" max="14" step="0.5" value="5"
       /></label>
+      <label
+        ><input id="steady" type="checkbox" checked /> Bet kattalashganda qalam
+        ekranda bir xil qalinlikda qolsin</label
+      >
       <label><input id="gridOn" type="checkbox" checked /> Katakli fon</label>
       <label
         ><input id="smart" type="checkbox" checked /> Qalamni ushlab turganda
@@ -632,6 +652,7 @@
     <script src="/web/spacemath.js"></script>
     <script src="/web/geometry.js"></script>
     <script src="/web/tablet.js"></script>
+    <script src="/web/ink.js"></script>
     <script src="/web/books.js"></script>
     <script src="/web/account.js"></script>
     <script src="/web/board.js"></script>

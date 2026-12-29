@@ -211,6 +211,7 @@ function showBook({ id, info, list, files }) {
   const pid = page().pid;
   for (const [k, blob] of files) if (blob) assets.set(k, blob);
   pages = list;
+  forgetHistory();
   cloud = {
     ...noCloud(),
     owner: account.user.id,
@@ -233,6 +234,7 @@ function showBook({ id, info, list, files }) {
 }
 function startBlank() {
   pages = [blank()];
+  forgetHistory();
   cloud = { ...noCloud(), owner: account?.user?.id ?? null };
   changePage(0);
   save();

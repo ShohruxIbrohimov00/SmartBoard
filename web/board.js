@@ -25,6 +25,8 @@ const icons = {
   more: "M5 12h.1m6.9 0h.1m6.9 0h.1",
   pen: "M3 21l5-1L21 7l-4-4L4 16zM14 6l4 4",
   marker: "M18 2l4 4-11 12-6-5zM6 15l-3 4h6l1-2M3 22h15",
+  lasso: "M8 17C-1 14 2 3 12 3s13 10 4 13c-4 1.500-9 .5-9 3 0 2 3 2 3 4",
+  laser: "M3 21l9-9M14 10h.1M14 3v3M21 10h-3M19 5l-2 2M9 5l2 2M19 15l-2-2",
   erase: "M4 17l-2-2L14 3l8 8-10 10H8zM7 10l8 8m-4 3h11",
   line: "M4 20L20 4",
   rect: "M3 5h18v14H3z",
@@ -72,7 +74,8 @@ function toolButton(parent, label, fn) {
   $(parent).append(b);
   return b;
 }
-let tool = "pen",
+let toolsReady = false,
+  tool = "pen",
   color = "#182c50";
 function choose(group, b, cls = "active") {
   for (const item of $(group).children) {
@@ -84,6 +87,8 @@ for (const [id, label] of Object.entries({
   pen: "Qalam",
   marker: "Marker",
   erase: "O‘chirg‘ich",
+  lasso: "Belgilash: yozuvni surish, kattalashtirish, nusxalash",
+  laser: "Lazer ko‘rsatkich",
   line: "Kesma",
   rect: "To‘rtburchak",
   tri: "Uchburchak",
@@ -92,6 +97,7 @@ for (const [id, label] of Object.entries({
   const b = toolButton("#pens", label, () => {
     tool = id;
     choose("#pens", b);
+    if (toolsReady) toolChanged();
   });
   b.id = "tool-" + id;
   icon(b, id);
@@ -103,15 +109,39 @@ for (const [c, label] of Object.entries({
   "#e44249": "Qizil",
   "#059675": "Yashil",
   "#f8b82b": "Sariq",
+  "#7c3aed": "Binafsha",
 })) {
   const b = toolButton("#colors", label, () => {
-    color = c;
     choose("#colors", b, "chosen");
-    if (tool === "erase") $("#tool-pen").click();
+    useColor(c);
   });
   b.style.setProperty("--c", c);
   b.append(el("em"));
   if (c === color) b.click();
+}
+function useColor(c) {
+  color = c;
+  if (!toolsReady) return;
+  if (picked) changePicked((s) => ({ ...s, c }));
+  else if (["erase", "lasso", "laser"].includes(tool)) $("#tool-pen").click();
+}
+{
+  const b = el("label"),
+    own = el("input");
+  own.type = "color";
+  own.value = "#e86f1c";
+  b.id = "ownColor";
+  b.title = "Boshqa rang";
+  own.setAttribute("aria-label", "Boshqa rang");
+  own.oninput = () => b.style.setProperty("--c", own.value);
+  own.onchange = own.onclick = () => {
+    b.style.setProperty("--c", own.value);
+    choose("#colors", b, "chosen");
+    useColor(own.value);
+  };
+  b.append(own, el("em"));
+  b.style.setProperty("--c", own.value);
+  $("#colors").append(b);
 }
 const blank = () => ({ grid: true, ink: [], h: 900 });
 let pages = [blank()],
@@ -233,6 +263,7 @@ function render(n = pageNo, total = pages.length) {
   $("#temp").replaceChildren();
   $("#strokes").replaceChildren();
   const a = page();
+  unpick();
   resetGeometryUI();
   prepareStack();
   showMedia(a);
@@ -357,6 +388,7 @@ function snapshot() {
   };
 }
 function remember() {
+  if (historyPage === null) openHistory();
   undo.push(snapshot());
   if (undo.length > 40) undo.shift();
   redo = [];
@@ -365,8 +397,7 @@ function changePage(n) {
   if (pupil || n < 0 || n >= pages.length) return;
   scrollTarget = n;
   pageNo = n;
-  undo = [];
-  redo = [];
+  openHistory();
   sync();
 }
 $("#undo").onclick = () => {
@@ -409,33 +440,19 @@ $("#newBoard").onclick = () => newBook();
 const board = $("#board");
 function addPoint(e, inverse = board.getScreenCTM().inverse()) {
   const loc = new DOMPoint(e.clientX, e.clientY).matrixTransform(inverse);
-  const precision = e.pointerType === "pen" ? 4 : 1;
+  const precision = pointPrecision(e.pointerType);
   const x =
       Math.round(Math.max(0, Math.min(1600, loc.x)) * precision) / precision,
     y =
       Math.round(Math.max(0, Math.min(page().h || 900, loc.y)) * precision) /
       precision;
   if (draft.k === "erase") {
-    const g = $("#strokes"),
-      p = new DOMPoint(x, y);
-    for (let i = g.children.length - 1; i >= 0; i--) {
-      const n = g.children[i];
-      if (!(n.dataset.pressure ? n.isPointInFill(p) : n.isPointInStroke(p)))
-        continue;
-      if (!draft.hit) {
-        draft.before = snapshot();
-        remember();
-      }
-      draft.hit = true;
-      n.remove();
-      page().ink.splice(i, 1);
-      break;
-    }
+    eraseTo(x, y);
     return;
   }
   const a = draft.p;
   if (a.length && a.at(-2) === x && a.at(-1) === y) return;
-  if (!["pen", "marker"].includes(draft.k) && a.length > 2) a.length = 2;
+  if (!["pen", "marker", "lasso", "laser"].includes(draft.k) && a.length > 2) a.length = 2;
   if (a.length < 30000) {
     a.push(x, y);
     if (draft.q) {
@@ -452,7 +469,7 @@ let lastDraw = 0,
 function hold() {
   if (draft.k !== "pen" || !$("#smart").checked) return;
   const point = draft.p.slice(-2);
-  if (anchor && Math.hypot(point[0] - anchor[0], point[1] - anchor[1]) < 6)
+  if (anchor && Math.hypot(point[0] - anchor[0], point[1] - anchor[1]) < px(4))
     return;
   anchor = point;
   if (snapped) {
@@ -462,7 +479,7 @@ function hold() {
   clearTimeout(snapTimer);
   snapTimer = setTimeout(() => {
     if (!draft) return;
-    snapped = snapInk(draft);
+    snapped = snapInk(draft, 50 / zoomNow());
     if (!snapped) return;
     delete snapped.q;
     delete snapped.gain;
@@ -474,6 +491,8 @@ function hold() {
 }
 function paint() {
   if (!draft || draft.k === "erase") return;
+  if (draft.k === "lasso") return drawLoop(draft.p);
+  if (draft.k === "laser") return laserStep();
   hold();
   if (snapped) return;
   $("#temp").replaceChildren();
@@ -498,11 +517,14 @@ function paint() {
     lastDraw = performance.now();
   }
 }
+// The other end of a stylus, or its side button.
+const penEraser = (e) => e.pointerType === "pen" && [2, 5].includes(e.button);
 if (!pupil) {
+  board.addEventListener("contextmenu", (e) => e.preventDefault());
   board.onpointerdown = (e) => {
     if (
       pointer !== null ||
-      e.button !== 0 ||
+      (e.button !== 0 && !penEraser(e)) ||
       (!fingerInk && e.pointerType === "touch")
     )
       return;
@@ -510,15 +532,16 @@ if (!pupil) {
     pointer = e.pointerId;
     board.setPointerCapture(pointer);
     draft = {
-      k: tool,
+      k: penEraser(e) ? "erase" : tool,
       c: color,
-      w: tool === "marker" ? 26 : Number($("#width").value),
+      w: strokeWidth(),
       p: [],
     };
     if (e.pointerType === "pen" && draft.k === "pen" && tabletPrefs.pressure) {
       draft.q = [];
       draft.gain = tabletPrefs.gain;
     }
+    unpick();
     inputKind = e.pointerType;
     beginWet();
     from = 0;
@@ -543,6 +566,7 @@ if (!pupil) {
         clearTimeout(snapTimer);
         clearWet();
         inputKind = null;
+        if (draft.k === "laser") laserStep(true);
         const s = snapped || draft;
         anchor = null;
         snapped = null;
@@ -555,6 +579,11 @@ if (!pupil) {
             scheduleSave();
           }
           refreshButtons();
+          return;
+        }
+        if (s.k === "laser") return;
+        if (s.k === "lasso") {
+          if (e.type === "pointerup") finishLoop(s.p);
           return;
         }
         remember();
@@ -575,6 +604,8 @@ $("#full").onclick = async () => {
     toast("Brauzer to‘liq ekran rejimini qo‘llamaydi");
   }
 };
+setupInk();
+toolsReady = true;
 setupTablet();
 setupSolids();
 setupStack();
@@ -848,6 +879,9 @@ function handle(m) {
       $("#hint").hidden = true;
       $("#temp").replaceChildren();
       shape(preview, $("#temp"));
+      break;
+    case "laser":
+      if (page().n === m.n) laserTrail(m.p, m.w);
       break;
     case "edit":
       if (page().n !== m.n) break;

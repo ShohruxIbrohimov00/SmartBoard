@@ -11,6 +11,16 @@ Ustoz yozadi va gapiradi. O‘quvchilar havoladan kirib tinglashadi, savol yozis
 - Doskada 1–2 soniya uzluksiz chizing, keyin **Stilus** oynasini oching. Oxirgi uzun chiziq paytida sekundiga nechta kadrda qalam izi yangilangani chiqadi. Natija ekran, brauzer, stilus va yuklamaga bog‘liq. 60 va 120 kadr/s maqsadlari har bir qurilmada kafolatlanmaydi.
 - Harakat vaqtida vaqtinchalik Canvas qatlamiga faqat yangi nuqtalar chiziladi. Stilus ko‘tarilganda SVG vektor saqlanadi. Bosim qiymatlari ham o‘quvchi tomonga boradi va chiziq shakli PDF eksportida saqlanadi.
 
+## Yozish asboblari
+
+- **Qalinlik:** paneldagi uchta nuqta qalam, marker va o‘chirg‘ich uchun alohida eslab qolinadi. Aniq qiymat ⋯ menyusida.
+- **Kattalashtirib yozish:** PDF yoki rasmni ikki barmoq bilan 5 martagacha kattalashtiring. Yangi chiziq ekranda bir xil qalinlikda chiqadi, ya’ni betga nisbatan ingichkaroq bo‘ladi va mayda yozish mumkin. Oldingi yozuvlar bet bilan birga kattalashadi. ⋯ menyusidagi belgi bilan o‘chirish mumkin.
+- **O‘chirg‘ich:** «Qisman o‘chirish» faqat tegilgan joyni, «Butun chiziq» chiziqning hammasini oladi. Stilusning yon tugmasi yoki orqa uchi ham o‘chiradi, agar brauzer uni uzatsa.
+- **Belgilash (lasso):** yozuvni o‘rab chizing yoki ustiga teging. Keyin suring, burchagidan kattalashtiring, rang tugmasi bilan rangini almashtiring, ko‘paytiring, nusxalab boshqa betga qo‘ying yoki o‘chiring. 3D jismlar va PDF foni belgilanmaydi.
+- **Lazer:** o‘quvchilar qizil iz ko‘radi, u o‘zi yo‘qoladi va daftarda qolmaydi.
+- **↶ va ↷** har bir bet uchun alohida ishlaydi, boshqa betga o‘tib qaytsangiz ham saqlanadi. Sahifa yangilansa tarix tozalanadi.
+- Klaviatura: Ctrl+Z, Ctrl+Y, Ctrl+C, Ctrl+V, Ctrl+D, Delete, Esc.
+
 ## Internet uzilsa
 
 Ochiq doskada yozishni davom ettiring. Yozuvlar va hujjatlar shu brauzerning IndexedDB xotirasida saqlanadi. HTTPS yoki localhost manzilida ilova birinchi muvaffaqiyatli yuklanganda ustoz oynasining fayllari Service Worker orqali keshlanadi. Brauzer keshni tozalasa yoki maxfiy rejimda bo‘lsangiz, oflayn qayta ochish ishlamasligi mumkin. Aloqa tiklanganda jonli xona faol bo‘lsa, joriy sahifa o‘quvchilarga qayta jo‘natiladi. Uzilish paytidagi ovoz va kamera yozib olinmaydi. HTML demo internetdan mustaqil ishlaydi. Jonli dars uchun serverli versiyani ishga tushiring.

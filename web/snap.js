@@ -29,7 +29,7 @@ function simplifyInk(q, tol, depth = 0) {
         .concat(simplifyInk(q.slice(split), tol, depth + 1));
 }
 // Recognize a deliberately held freehand stroke in logical board units.
-function snapInk(s) {
+function snapInk(s, least = 50) {
   const a = s.p;
   if (a.length < 6) return null;
   const pts = [];
@@ -41,7 +41,7 @@ function snapInk(s) {
     y = Math.min(...dy),
     Y = Math.max(...dy);
   const scale = Math.max(X - x, Y - y);
-  if (scale < 50) return null;
+  if (scale < least) return null;
   if (inkDistance(pts[0], pts.at(-1)) > 0.18 * scale) {
     return simplifyInk(pts, scale * 0.055).length === 2
       ? { ...s, k: "line", p: [...pts[0], ...pts.at(-1)] }

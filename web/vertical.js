@@ -223,8 +223,7 @@ function syncScroll() {
 function selectInPlace(n) {
   if (n === pageNo || n < 0 || n >= pages.length || pointer !== null) return;
   pageNo = n;
-  undo = [];
-  redo = [];
+  openHistory();
   scrollTarget = null;
   sync();
 }

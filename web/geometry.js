@@ -302,7 +302,7 @@ function solidContact(e) {
     }
     return false;
   }
-  if (!solidDrag && (e.shiftKey || (tool === "erase" && solidSelected < 0)))
+  if (!solidDrag && (e.shiftKey || (["erase", "lasso", "laser"].includes(tool) && solidSelected < 0)))
     return false;
   e.preventDefault();
   e.stopPropagation();

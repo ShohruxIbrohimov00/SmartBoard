@@ -431,7 +431,7 @@ class Room:
         elif kind == "cancelInk":
             self.cast(raw)
             return
-        elif kind == "preview":
+        elif kind in ("preview", "laser"):
             self.cast(raw, True)
             return
         else:

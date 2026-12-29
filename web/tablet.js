@@ -286,6 +286,16 @@ function startContact(e) {
   const touch = e.pointerType === "touch",
     pen = e.pointerType === "pen";
   const leaf = e.target.closest(".leaf");
+  // The selection has its own handlers. A palm or a second finger may not drag it.
+  if (
+    e.target.closest("#selection") &&
+    (!touch ||
+      (penID === null &&
+        !fingers.size &&
+        performance.now() >= guardUntil &&
+        !largeContact(e)))
+  )
+    return;
   if (pen) {
     if (penID !== null && penID !== e.pointerId) {
       suppress(e);
