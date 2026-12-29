@@ -265,46 +265,22 @@ function setupStack() {
       });
     }
   });
-  let press;
   if (pupil) setupMagnifier();
-  const finish = () => {
-    if (press) clearTimeout(press.timer);
-    press = null;
-  };
-  $("main").addEventListener(
-    "pointerdown",
-    (e) => {
-      if (!watching() || e.target.closest("aside")) return;
-      if (teacherPreview) {
-        e.stopPropagation();
-        return;
-      }
-      if (panel) {
-        panelOpen("");
-        e.stopPropagation();
-        return;
-      }
-      if (press || e.isPrimary === false) {
-        finish();
-        return;
-      }
-      const t = setTimeout(() => {
-        if (!phoneMoved) panelOpen("chat");
-        finish();
-      }, 600);
-      press = { x: e.clientX, y: e.clientY, timer: t };
-    },
-    true,
-  );
-  $("main").addEventListener("pointermove", (e) => {
-    if (press && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 9)
-      finish();
-  });
+  $("main").addEventListener("pointerdown", (e) => {
+    if (!watching() || e.target.closest("#side")) return;
+    if (teacherPreview) {
+      e.stopPropagation();
+    } else if (ui.state.marking) {
+      e.stopPropagation();
+      captureQuestionMark(e);
+    } else if (panel) {
+      panelOpen("");
+      e.stopPropagation();
+    }
+  }, true);
   $("main").addEventListener("contextmenu", (e) => {
-    if (watching() && !e.target.closest("aside")) e.preventDefault();
+    if (watching() && !e.target.closest("#side")) e.preventDefault();
   });
-  for (const name of ["pointerup", "pointercancel"])
-    window.addEventListener(name, finish, true);
   $("main").addEventListener(
     "click",
     (e) => {

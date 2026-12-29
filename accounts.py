@@ -266,7 +266,7 @@ async def find_room(rid):
     if not pool or not re.fullmatch(r"[\w-]{22}", rid):
         return None
     return await pool.fetchrow(
-        f"""select key, locked from rooms where id = $1 and ended_at is null
+        f"""select key from rooms where id = $1 and ended_at is null
             and last_seen > now() - interval '{RESUME}'""",
         rid,
     )
@@ -275,11 +275,6 @@ async def find_room(rid):
 async def end_room(rid):
     if pool:
         await pool.execute("update rooms set ended_at = now() where id = $1", rid)
-
-
-async def lock_room(rid, on):
-    if pool:
-        await pool.execute("update rooms set locked = $2 where id = $1", rid, on)
 
 
 async def touch_rooms(ids):

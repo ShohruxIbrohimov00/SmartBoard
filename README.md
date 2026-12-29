@@ -1,6 +1,6 @@
 # SmartBoard 0.5
 
-Ustoz yozadi va gapiradi. O‘quvchilar havoladan kirib tinglashadi, savol yozishadi va qo‘l ko‘tarishadi. Doska va ovoz shu server orqali tarqaladi. Ustoz ixtiyoriy ravishda kamera yoqadi. SmartBoard ekran tasvirini olmaydi va videoni arxivga yozmaydi.
+Ustoz yozadi va gapiradi. O‘quvchilar havoladan kirib tinglashadi, ustoz qabulni ochganda o‘z ismi bilan savol berishadi. Doska va ovoz shu server orqali tarqaladi. Ustoz ixtiyoriy ravishda kamera yoqadi. SmartBoard ekran tasvirini olmaydi va videoni arxivga yozmaydi.
 
 ## Planshetda yozish
 
@@ -60,10 +60,10 @@ Ochiq doskada yozishni davom ettiring. Yozuvlar va hujjatlar shu brauzerning Ind
 ## Tik daftar va telefon ekrani
 
 - PDF ochilgach barcha varaqlar bir-birining tagida turadi. Barmoq bilan tepaga yoki pastga suring, kompyuterda g‘ildirak yoki trekpaddan foydalaning. Tez o‘tish uchun strelkalar va «Daftar» saqlangan. Har bir varaqning yozuvlari o‘sha varaqqa birikadi.
-- Ustozdagi ko‘z belgisi o‘quvchi ko‘rinishini ochadi. Qaytish uchun ekranga teging yoki Esc bosing. Ustozning yuqori va pastki panellari, bet raqamlari, chat bildirishnomalari va ishtirokchilar ro‘yxati tinglovchining dars ekranida ko‘rinmaydi.
+- Ustozdagi ko‘z belgisi o‘quvchi ko‘rinishini ochadi. Qaytish uchun ekranga teging yoki Esc bosing. Ustozning yuqori va pastki panellari, bet raqamlari va ishtirokchilar ro‘yxati tinglovchining dars ekranida ko‘rinmaydi.
 - Telefon faol betga ergashadi. Ustoz bir necha betdan tez o‘tsa, aylantirish to‘xtagach markazdagi bet uzatiladi. Varaq ekranga sig‘sa u to‘liq ko‘rinadi. Sig‘masa ustoz ko‘rayotgan qismga moslanadi. Tik telefonda alohida kamera varaq ostida, yon holatda o‘ngda turadi.
 - O‘quvchi doskaga ikki marta tegib tasvirni o‘zida ikki karra kattalashtiradi. Kattalashtirilgan tasvirni surish mumkin. Yana ikki marta tegsa asl holatga qaytadi. Yangi bet ochilganda telefon kattalashtirishi tiklanadi.
-- Savol uchun doskani 0,6 soniya bosib turing. Chatdan chiqish uchun uning tashqarisiga teging. Chat ochiq bo‘lsa, `/hand` qo‘l ko‘taradi, takrorlansa tushiradi.
+- **Savollar** orqali savol yozing. Qoralama shu oynada saqlanadi. **Belgilash**ni bosib, doskadagi kerakli joyga teging. Ustoz qabulni ochganda **Yuborish**ni bosing yoki **Menda ham shu savol** orqali boshqalarga qo‘shiling. Har ikkisi ham limitdan bittasini ishlatadi.
 
 ## Bir kompyuterda sinash
 
@@ -88,7 +88,8 @@ python3 -m venv .venv
 3. Ustoz mikrofonini yoqing. Aks-sado chiqmasligi uchun quloqchin taqing. O‘quvchilar mikrofon va kamera ruxsatini bermaydi.
 4. Bir chiziqda shakl chizib, uchida yarim soniya ushlab turing. Taxminiy tekislashni menyudan o‘chirish mumkin. Aniq shakllar uchun alohida tugmalar bor. O‘chirg‘ich tushgan chiziqni butunlay olib tashlaydi.
 5. Fayl qo‘shish tugmasi bitta yoki bir nechta faylni ochadi. Uch nuqtali menyudan stilus, katak va qalam qalinligini sozlang. **Daftar → PDF saqlash** orqali barcha betlarni bitta faylga oling.
-6. Ishtirokchilar ro‘yxatida qo‘l ko‘targanlar tepaga chiqadi. Chat umumiy. Ustoz chatni yopishi va xabarlarni o‘chirishi mumkin. «Tugatish» barchani chiqaradi.
+6. **Savollar** panelida muddat va har bir o‘quvchi uchun limitni tanlab, **Savol qabulini ochish**ni bosing. Dastlab qabul yopiq. Vaqt tugaganda yoki ustoz uzilganda qabul yopiladi. Savollarda kirishda yozilgan ism ko‘rinadi. Limit bir darsdagi brauzer oynasi uchun amal qiladi.
+7. Qabul yopilgach, **Javob berish** yoki **Doskada ochish**ni bosing. Savolni hamma ko‘radi. **Javob berildi**dan so‘ng avvalgi betga qaytasiz. Savol egalari tushunganini bildirishi mumkin. **Tushunarlimi?** esa butun sinfga 10 soniyalik so‘rov yuboradi. **Tugatish** barchani chiqaradi.
 
 ## Haqiqiy planshet va telefonlar
 
@@ -167,7 +168,7 @@ Internetga joylash: `deploy/README.md`. Ustozlar uchun Android ilova: `android/R
 
 ## Darsga qaytish va to‘lgan bet
 
-- Ustoz oynani yopib qo‘ysa, shu brauzerda SmartBoardni qayta ochib **Darsga qaytish** tugmasini bosadi. O‘quvchilar xonada kutib turadi. O‘quvchisiz bo‘sh xona ustoz chiqqach 1 soat saqlanadi. PostgreSQL ulangan bo‘lsa, server qayta ishga tushganda ham dars o‘zi tiklanadi. Chat tarixi tiklanmaydi. Bazasiz rejimda xona yo‘qoladi.
+- Ustoz oynani yopib qo‘ysa, shu brauzerda SmartBoardni qayta ochib **Darsga qaytish** tugmasini bosadi. O‘quvchilar xonada kutib turadi. O‘quvchisiz bo‘sh xona ustoz chiqqach 1 soat saqlanadi. PostgreSQL ulangan bo‘lsa, server qayta ishga tushganda ham dars o‘zi tiklanadi. Savollar va so‘rovlar tarixi server qayta ishga tushganda tiklanmaydi. Bazasiz rejimda xona yo‘qoladi.
 - Bir betdagi yozuvlar taxminan 6 MB dan oshsa, dars uzilmaydi. Yangi chiziqlar ustoz daftarida qoladi, lekin o‘quvchilarga ko‘rinmaydi va ogohlantirish chiqadi. Yangi varaq oching.
 
 ## Hujjatlar va yozuvlar
@@ -194,6 +195,7 @@ Server bitta jarayonda ishlaydi. Ishlayotgan mahalliy serverga nisbatan ikkinchi
 - **python load_test.py** bilan 200 ulanish, 201-ulanishni rad etish, doska, 3D burilish va audio paketlar tekshiriladi.
 - **python video_test.py** bilan 200 virtual tinglovchi, alohida video kanallari va bitta tinglovchining kechikishiga moslashish tekshiriladi. Sintetik paketlardan foydalanadi. Bu 200 ta haqiqiy planshetda o‘tkazilgan sinov emas.
 - **python reliability_test.py** bilan xona limiti, to‘lgan bet, noto‘g‘ri xabar va ustozning qaytishi tekshiriladi. BOARD_PIN qo‘yilgan bo‘lsa, ikkala terminalda bir xil bo‘lsin.
+- **python questions_test.py** bilan savol qabuli, limit, «Menda ham shu savol», so‘rov va qayta ulanish 100 ta ulanishda tekshiriladi. Boshqa portdagi server uchun BOARD_TEST=127.0.0.1:PORT bering.
 - **python account_test.py** bilan Telegram orqali kirish, obuna va bitta hisobda bitta dars qoidasi tekshiriladi. **python books_test.py** daftarlarni serverda saqlashni tekshiradi. Ikkalasi o‘z serverini va soxta Telegramni o‘zi ishga tushiradi, faqat DATABASE_URL kerak. Haqiqiy baza emas, sinov bazasini bering: books_test.py eski fayllarni tozalaydi.
 - Real darsga chiqishdan oldin kamida ikkita mobil operator, planshet, tashqi kamera, 30 daqiqalik ovoz va sahifa o‘zgarishini sinash kerak. Hozirgi versiya mahalliy pilot uchun.
 

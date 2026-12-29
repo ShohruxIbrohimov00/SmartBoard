@@ -9,8 +9,12 @@ type Page = {
   grid?: boolean | string;
   ink: unknown[];
 };
-type Student = { id: string; name: string; hand: boolean };
-type Message = { id: string; name: string; text: string; master?: boolean };
+type Student = { id: string; name: string };
+type BoardMark = { page: number; x: number; y: number; image?: string };
+type Question = {
+  id: string; name: string; text: string; count: number; round: number;
+  mark?: BoardMark; status: "new" | "done" | "later"; pinned?: boolean; preview?: boolean; at: number;
+};
 type Book = { id: string; title: string; pages: number; updated_at: string };
 type User = {
   id: number;
@@ -93,10 +97,18 @@ type State = {
   online: boolean;
   panel: string;
   students: Student[];
-  messages: Message[];
-  unread: number;
-  locked: boolean;
-  hand: boolean;
+  qa: { mode: "open" | "closed" | "show" | "poll"; until: number; round: number;
+    active: string | null; limit: number; poll: number };
+  questions: Question[];
+  used: number;
+  mine: string[];
+  feedback: string[];
+  scores: Record<string, [number, number]>;
+  results: number[];
+  answer: number | null;
+  questionDraft: { text: string; mark?: BoardMark };
+  marking: boolean;
+  questionImage: { id: string; src: string } | null;
   sound: boolean;
   soundBusy: boolean;
   finish: string;
@@ -200,9 +212,11 @@ declare function begin(): void;
 declare function endLesson(): void;
 declare function joinLesson(name: string, noVideo: boolean): void;
 declare function panelOpen(name: string): void;
-declare function sendChat(text: string): boolean;
+declare function saveQuestionDraft(draft: State["questionDraft"]): void;
+declare function setMarking(on: boolean): void;
+declare function askQuestion(): void;
 declare function send(data: object): boolean;
-declare function raiseHand(): void;
+
 declare function pressAudio(): void;
 declare function openCamera(): void;
 declare function pressCamera(): void;

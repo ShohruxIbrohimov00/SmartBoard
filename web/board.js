@@ -124,6 +124,7 @@ function render(n = pageNo, total = pages.length) {
     bookID: cloud.book,
   });
   redrawMarks();
+  drawQuestionMark();
   refreshButtons();
 }
 const strokeID = () => assetID().slice(0, 10);
@@ -151,6 +152,7 @@ function publish(all) {
   if (!front) send({ t: "front", on: false });
 }
 function publishSurface(a, n) {
+  a.pid ||= assetID();
   const m = {
     ...a,
     t: a.sheet ? "sheet" : "page",
@@ -488,9 +490,6 @@ render();
 
 let students = [],
   panel = "",
-  unread = 0,
-  hand = false,
-  locked = false,
   studentName = "",
   hasHost = false,
   voice = false,
@@ -500,36 +499,11 @@ function status(text, live = false) {
 }
 function panelOpen(next) {
   panel = panel === next ? "" : next;
-  if (panel === "chat") unread = 0;
-  ui.set({ panel, unread });
+  ui.set({ panel });
 }
 function renderPeople() {
-  // Raised hands first.
-  students = [...students].sort(
-    (a, b) => Number(b.hand) - Number(a.hand) || a.name.localeCompare(b.name),
-  );
+  students = [...students].sort((a, b) => a.name.localeCompare(b.name));
   ui.set({ students });
-}
-function chatState() {
-  ui.set({ online, locked });
-}
-function message(m, history = false) {
-  ui.set({ messages: [...ui.state.messages, m].slice(-50) });
-  if (panel !== "chat" && !history) ui.set({ unread: ++unread });
-}
-function raiseHand() {
-  if (!send({ t: "hand", on: !hand })) return;
-  hand = !hand;
-  ui.set({ hand });
-}
-// True when the field may be cleared.
-function sendChat(text) {
-  text = text.trim();
-  if (pupil && text === "/hand") {
-    raiseHand();
-    return true;
-  }
-  return !!text && send({ t: "chat", text });
 }
 function audioUI() {
   ui.set({ sound: !!(pupil ? receiver : mic) });
@@ -658,7 +632,7 @@ function handle(m) {
       announceCamera();
       started = room.start;
       status("Jonli", true);
-      chatState();
+      ui.set({ online });
       break;
     case "state":
       online = true;
@@ -671,8 +645,7 @@ function handle(m) {
           hasHost,
         );
       }
-      locked = m.locked;
-      chatState();
+      ui.set({ online });
       break;
     case "page":
       if (m.n !== parent().n || m.aid !== parent().aid) resetPhone();
@@ -718,20 +691,9 @@ function handle(m) {
       break;
     case "history":
       setTicket(m.ticket);
-      locked = m.locked;
-      chatState();
-      ui.set({ messages: [] });
-      m.items.forEach((item) => message(item, true));
       break;
-    case "chat":
-      message(m);
-      break;
-    case "delete":
-      ui.set({ messages: ui.state.messages.filter((o) => o.id !== m.id) });
-      break;
-    case "lower":
-      hand = false;
-      ui.set({ hand });
+    case "qa":
+      receiveQuestions(m);
       break;
     case "notice":
       toast(m.text);
@@ -741,13 +703,14 @@ function handle(m) {
 function closeRoom(reason, code) {
   online = false;
   ended = true;
+  resetQuestions();
   stopCamera();
   setTicket(null);
   uploaded.clear();
   stopMic();
   silence();
   audioUI();
-  chatState();
+  ui.set({ online });
   started = 0;
   if (teacherPreview) togglePreview();
   status("Dars tugadi");
@@ -758,10 +721,8 @@ function closeRoom(reason, code) {
     inviteLabel();
     students = [];
     renderPeople();
-    ui.set({ messages: [] });
-    unread = 0;
     panel = "";
-    ui.set({ unread, panel });
+    ui.set({ panel });
     ui.close("invite");
     toast(reason);
     return;
@@ -782,7 +743,7 @@ function connect() {
   socket.onopen = () => {
     if (ws !== socket) return socket.close();
     socket.send(
-      JSON.stringify(pupil ? { name: studentName } : { key: room.key }),
+      JSON.stringify(pupil ? { name: studentName, student: studentSession() } : { key: room.key }),
     );
   };
   socket.onmessage = (e) => {
@@ -795,7 +756,7 @@ function connect() {
     if (ws !== socket || ended) return;
     online = false;
     setTicket(null);
-    chatState();
+    ui.set({ online });
     if ([4400, 4403, 4404, 4409, 4410, 4429].includes(e.code)) {
       closeRoom(
         {
@@ -812,8 +773,6 @@ function connect() {
     }
     status("Qayta ulanmoqda…");
     if (pupil) toast("Aloqa tiklanmoqda…");
-    hand = false;
-    ui.set({ hand });
     setTimeout(
       () => {
         if (ws === socket) connect();
@@ -930,6 +889,7 @@ function joinLesson(name, noVideo) {
   mutedVideo = noVideo;
   ui.close("join");
   room = { rid: location.pathname.split("/")[2] };
+  loadQuestionDraft();
   connect();
   toggleAudio();
 }
@@ -950,5 +910,5 @@ setInterval(() => {
   }
 }, 1000);
 audioUI();
-chatState();
+ui.set({ online });
 renderPeople();

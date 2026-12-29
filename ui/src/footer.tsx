@@ -95,9 +95,9 @@ function Calls() {
     sound = useUI((s) => s.sound),
     soundBusy = useUI((s) => s.soundBusy),
     students = useUI((s) => s.students),
-    unread = useUI((s) => s.unread),
+    questions = useUI((s) => s.questions),
+    mode = useUI((s) => s.qa.mode),
     panel = useUI((s) => s.panel);
-  const raised = students.filter((s) => s.hand).length;
   return (
     <div className={cn(group, "gap-1")}>
       <Call id="camButton" icon={cam ? Video : VideoOff} text="Kamera" on={cam} onClick={openCamera} />
@@ -111,21 +111,19 @@ function Calls() {
       />
       <Call
         id="members"
-        icon={raised ? Hand : Users}
+        icon={Users}
         text="Guruh"
         on={panel === "members"}
-        badge={raised || students.length}
-        alert={raised > 0}
+        badge={students.length}
         onClick={() => panelOpen("members")}
       />
       <Call
-        id="chat"
+        id="questions"
         icon={MessageSquare}
-        text="Chat"
-        on={panel === "chat"}
-        badge={unread || undefined}
-        alert
-        onClick={() => panelOpen("chat")}
+        text={mode === "open" ? "Qabul ochiq" : "Savollar"}
+        on={panel === "questions"}
+        badge={questions.filter((q) => q.status !== "done").length || undefined}
+        onClick={() => panelOpen("questions")}
       />
       <Call id="end" icon={LogOut} text="Tugatish" tone="danger" onClick={endLesson} />
     </div>

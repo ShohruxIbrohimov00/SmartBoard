@@ -40,6 +40,7 @@ mimetypes.add_type("application/manifest+json", ".webmanifest")
 app.mount("/web", StaticFiles(directory=web))
 rooms = {}
 import accounts, books, telegram
+from questions import Questions
 from channels import drop_files, purge_files, register, stored_files
 
 
@@ -57,7 +58,6 @@ async def find(rid):
     # Another connection may have restored it meanwhile.
     if rid not in rooms:
         room = rooms[rid] = Room(rid, row["key"])
-        room.locked = row["locked"]
         room.assets = files
         room.used = True
         log.info("room %s restored", rid[:6])
@@ -222,7 +222,6 @@ class Peer:
     def __init__(self, ws):
         self.ws = ws
         self.q = asyncio.Queue(maxsize=96)
-        self.hand = False
         self.name = ""
         self.video = None
         self.ticket = secrets.token_urlsafe(24)
@@ -266,8 +265,7 @@ class Room:
         self.mic = False
         self.last = time.monotonic()
         self.timer = None
-        self.locked = False
-        self.messages = []
+        self.qa = Questions(self)
         self.ended = False
         self.used = False
 
@@ -324,7 +322,7 @@ class Room:
     def report(self):
         self.timer = None
         if self.host:
-            users = [dict(id=p.uid, name=p.name, hand=p.hand) for p in self.viewers]
+            users = [dict(id=p.uid, name=p.name) for p in self.viewers]
             self.host.send(
                 encode(
                     dict(t="count", users=users)
@@ -337,32 +335,9 @@ class Room:
                 t="state",
                 host=bool(self.host),
                 mic=self.mic,
-                locked=self.locked,
                 cam=self.cam,
             )
         )
-
-    def chat(self, peer, m):
-        master = peer is self.host
-        if not master and (self.locked or time.monotonic() - peer.posted < 2):
-            peer.send(encode(dict(t="notice", text="Xabar yuborilmadi. Biroz kuting.")))
-            return
-        body = str(m.get("text", "")).strip()[:350]
-        if not body:
-            return
-        peer.posted = time.monotonic()
-        item = dict(
-            t="chat",
-            name="Ustoz" if master else peer.name,
-            text=body,
-            master=master,
-            id=secrets.token_hex(8),
-        )
-        self.messages = (self.messages + [item])[-50:]
-        msg = encode(item)
-        self.cast(msg)
-        if self.host:
-            self.host.send(msg)
 
     def apply(self, m, raw):
         kind = m["t"]
@@ -429,26 +404,8 @@ class Room:
                 a[kind] = m[kind]
                 self.cast(raw)
             return
-        if kind == "chat":
-            self.chat(self.host, m)
-            return
-        if kind == "lock":
-            self.locked = bool(m["on"])
-            asyncio.create_task(save_lock(self))
-            self.cast(self.state())
-            self.host.send(self.state())
-            return
-        if kind == "delete":
-            self.messages = [a for a in self.messages if a["id"] != m["id"]]
-            self.host.send(raw)
-            self.cast(raw)
-            return
-        if kind == "lower":
-            for v in self.viewers:
-                if v.uid == m["id"]:
-                    v.hand = False
-                    v.send('{"t":"lower"}')
-            self.counts()
+        if kind == "qa":
+            self.qa.teacher(m)
             return
         if kind in ("page", "sheet"):
             if m.get("image") and not str(m["image"]).startswith(
@@ -495,13 +452,6 @@ class Room:
         else:
             return
         self.cast(raw)
-
-
-async def save_lock(room):
-    try:
-        await accounts.lock_room(room.rid, room.locked)
-    except Exception:
-        log.exception("chat lock was not saved")
 
 
 @app.post("/api/rooms")
@@ -588,20 +538,16 @@ async def live(ws: WebSocket, rid: str):
         else:
             if len(room.viewers) >= LIMIT:
                 return await ws.close(4429)
-            peer.name = str(auth.get("name", "")).strip()[:32] or "Mehmon"
+            peer.name = str(auth.get("name") or "").strip()[:32].strip()
+            if not peer.name:
+                return await ws.close(4400)
+            # Keep participation on reconnect, separate from the displayed name.
+            peer.student = str(auth.get("student") or peer.uid)[:64]
             room.viewers.add(peer)
             peer.send(room.state())
             room.show(peer)
-        peer.send(
-            encode(
-                dict(
-                    t="history",
-                    items=room.messages,
-                    locked=room.locked,
-                    ticket=peer.ticket,
-                )
-            )
-        )
+        peer.send(encode(dict(t="history", ticket=peer.ticket)))
+        room.qa.join(peer)
         writer = asyncio.create_task(peer.writer())
         room.counts()
         window = time.monotonic()
@@ -641,14 +587,11 @@ async def live(ws: WebSocket, rid: str):
                             )
                         )
             elif peer in room.viewers:
-                if rate > 12 or len(pkt.get("text") or "") > 2400:
+                if rate > 12 or len(pkt.get("text") or "") > 27000:
                     raise ValueError()
                 m = json.loads(pkt["text"])
-                if m.get("t") == "chat":
-                    room.chat(peer, m)
-                elif m.get("t") == "hand":
-                    peer.hand = bool(m["on"])
-                    room.counts()
+                if m.get("t") == "qa":
+                    room.qa.pupil(peer, m)
             else:
                 break
     except (WebSocketDisconnect, RuntimeError, OSError):
@@ -663,6 +606,7 @@ async def live(ws: WebSocket, rid: str):
             writer.cancel()
         if peer is room.host:
             room.host = None
+            room.qa.switch()
             room.mic = False
             room.cam = {"on": False}
             room.cast(room.state())

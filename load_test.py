@@ -3,16 +3,18 @@
 import asyncio, json, os, urllib.request, websockets, struct
 from contextlib import AsyncExitStack
 
+HOST = os.getenv("BOARD_TEST", "127.0.0.1:8020")
+
 
 async def test():
     req = urllib.request.Request(
-        "http://127.0.0.1:8020/api/rooms",
+        "http://" + HOST + "/api/rooms",
         method="POST",
         headers={"X-Pin": os.getenv("BOARD_PIN", "")},
     )
     with urllib.request.urlopen(req) as response:
         room = json.load(response)
-    url = "ws://127.0.0.1:8020/ws/" + room["rid"]
+    url = "ws://" + HOST + "/ws/" + room["rid"]
     async with AsyncExitStack() as stack:
 
         async def enter(auth):
