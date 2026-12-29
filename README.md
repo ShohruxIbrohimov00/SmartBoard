@@ -30,6 +30,17 @@ Ustoz yozadi va gapiradi. O‘quvchilar havoladan kirib tinglashadi, savol yozis
 
 Har yechim alohida saqlanadi va yuklanadi. PDF eksportiga yechimlar kirmaydi.
 
+## 3D jismlar
+
+Jismni tanlab, **Xossalar**ni bosing:
+
+- **Ko‘rinish:** burchakdan, old, yon, tepa. Barmoq bilan istalgan tomonga burasa ham bo‘ladi.
+- **Yoyilma:** «Yoyish» jismni harakat bilan ochadi, surgich istalgan holatda to‘xtatadi. Shar aniq yoyilmaydi, u 12 bo‘lakda taxminiy ko‘rsatiladi. Ellipsoid yoyilmaydi.
+- **Chizmalar:** harflar, yoq va ichki diagonallar (bitta, hammasi), balandlik, apofema, yasovchi, radius, o‘q, diagonal va parallel kesimlar, ichki va tashqi chizilgan shar. Jismga mos kelmaydigani ro‘yxatda chiqmaydi.
+- **Nuqtalarni ulash:** uch, qirra o‘rtasi, yoq markazidan istalgan ikkitasi kesma bilan ulanadi. **Uch nuqtadan kesim** ko‘pyoq kesimini o‘zi hisoblaydi.
+
+O‘quvchilar buning hammasini jonli ko‘radi. Geometriya `web/solids.js` da, tekshiruvi: `node solids_test.js`.
+
 **O‘quvchilarga havola** (⋯ menyusi): `/b/...` manzili daftarni faqat o‘qish uchun ochadi, metka bosilsa yechim chiqadi. Havolani bilgan har kim ko‘radi. U ustoz obunasi faol paytda ishlaydi va istalgan vaqtda o‘chiriladi. PostgreSQL va Telegram kirishi kerak.
 
 **Boshqa asboblar:** rasm ochiq betga qo‘yiladi (paneldagi tugma yoki Ctrl+V) va lasso bilan suriladi. «T» matn yozadi. Varaq turi ⋯ menyusida. Bet 8 martagacha kattalashadi, PDF matni aslidan qayta chiziladi. Skaner qilingan kitobda tiniqlik skanerga bog‘liq. Bu versiyadan oldin qo‘shilgan PDF’ni tiniqlashishi uchun qayta qo‘shing.
@@ -52,7 +63,7 @@ Ochiq doskada yozishni davom ettiring. Yozuvlar va hujjatlar shu brauzerning Ind
 - Ustozdagi ko‘z belgisi o‘quvchi ko‘rinishini ochadi. Qaytish uchun ekranga teging yoki Esc bosing. Ustozning yuqori va pastki panellari, bet raqamlari, chat bildirishnomalari va ishtirokchilar ro‘yxati tinglovchining dars ekranida ko‘rinmaydi.
 - Telefon faol betga ergashadi. Ustoz bir necha betdan tez o‘tsa, aylantirish to‘xtagach markazdagi bet uzatiladi. Varaq ekranga sig‘sa u to‘liq ko‘rinadi. Sig‘masa ustoz ko‘rayotgan qismga moslanadi. Tik telefonda alohida kamera varaq ostida, yon holatda o‘ngda turadi.
 - O‘quvchi doskaga ikki marta tegib tasvirni o‘zida ikki karra kattalashtiradi. Kattalashtirilgan tasvirni surish mumkin. Yana ikki marta tegsa asl holatga qaytadi. Yangi bet ochilganda telefon kattalashtirishi tiklanadi.
-- Savol uchun doskani 0,6 soniya bosib turing. Chatdan chiqish uchun uning tashqarisiga teging. Chat ochiq bo‘lsa, `/hand` qo‘l ko‘taradi, `/slow` sekinroq tushuntirishni so‘raydi. Takroriy buyruq so‘rovni bekor qiladi.
+- Savol uchun doskani 0,6 soniya bosib turing. Chatdan chiqish uchun uning tashqarisiga teging. Chat ochiq bo‘lsa, `/hand` qo‘l ko‘taradi, takrorlansa tushiradi.
 
 ## Bir kompyuterda sinash
 
@@ -77,7 +88,7 @@ python3 -m venv .venv
 3. Ustoz mikrofonini yoqing. Aks-sado chiqmasligi uchun quloqchin taqing. O‘quvchilar mikrofon va kamera ruxsatini bermaydi.
 4. Bir chiziqda shakl chizib, uchida yarim soniya ushlab turing. Taxminiy tekislashni menyudan o‘chirish mumkin. Aniq shakllar uchun alohida tugmalar bor. O‘chirg‘ich tushgan chiziqni butunlay olib tashlaydi.
 5. Fayl qo‘shish tugmasi bitta yoki bir nechta faylni ochadi. Uch nuqtali menyudan stilus, katak va qalam qalinligini sozlang. **Daftar → PDF saqlash** orqali barcha betlarni bitta faylga oling.
-6. Ishtirokchilar ro‘yxatida qo‘l ko‘targanlar tepaga chiqadi. Ustoz «Sekinroq»ni bossa hisoblagich tozalanadi. Chat umumiy. Ustoz chatni yopishi va xabarlarni o‘chirishi mumkin. «Tugatish» barchani chiqaradi.
+6. Ishtirokchilar ro‘yxatida qo‘l ko‘targanlar tepaga chiqadi. Chat umumiy. Ustoz chatni yopishi va xabarlarni o‘chirishi mumkin. «Tugatish» barchani chiqaradi.
 
 ## Haqiqiy planshet va telefonlar
 

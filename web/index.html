@@ -144,6 +144,40 @@
               </div>
             </div>
             <div id="camAnchor"></div>
+            <div id="solidProps" class="master" hidden>
+              <div class="row">
+                <strong>Xossalar</strong><span class="sp"></span
+                ><button id="closeProps" data-i="close" aria-label="Yopish"></button>
+              </div>
+              <h4>Ko‘rinish</h4>
+              <div id="solidViews" class="chips"></div>
+              <div id="unfoldBox">
+                <h4>Yoyilma</h4>
+                <div class="row">
+                  <button id="unfold" class="blue">Yoyish</button>
+                  <input
+                    id="unfoldBy"
+                    type="range"
+                    min="0"
+                    max="1"
+                    step="0.01"
+                    aria-label="Yoyilish darajasi"
+                  />
+                </div>
+                <small id="unfoldNote">Shar aniq yoyilmaydi: bu taxminiy ko‘rinish.</small>
+              </div>
+              <h4>Chizmalar</h4>
+              <div id="solidFeatures" class="chips"></div>
+              <div id="pointBox">
+                <h4>Nuqtalar bilan</h4>
+                <div class="chips">
+                  <button id="joinPoints">Nuqtalarni ulash</button>
+                  <button id="cutPoints">Uch nuqtadan kesim</button>
+                  <button id="clearPoints">Tozalash</button>
+                </div>
+                <small id="pointHint"></small>
+              </div>
+            </div>
             <div id="context" hidden>
               <div id="eraseOptions">
                 <button id="erasePart">Qisman o‘chirish</button>
@@ -203,6 +237,9 @@
             </button>
             <button id="moveSolid" title="Ko‘chirish" aria-label="Ko‘chirish">
               <i data-i="pan"></i><span>Surish</span>
+            </button>
+            <button id="solidMore" title="Diagonal, balandlik, kesim, yoyilma">
+              <i data-i="props"></i><span>Xossalar</span>
             </button>
             <button
               id="shrinkSolid"
@@ -345,9 +382,6 @@
         </button>
         <button id="chat">
           <i data-i="chat"></i><span>Chat</span><b hidden>0</b>
-        </button>
-        <button id="slow">
-          <i data-i="slow"></i><span>Sekinroq</span><b class="master">0</b>
         </button>
         <button id="end" class="danger">
           <i data-i="exit"></i><span>Tugatish</span>
@@ -699,7 +733,7 @@
     <script src="/web/notebook.js"></script>
     <script src="/web/camera.js"></script>
     <script src="/web/vertical.js"></script>
-    <script src="/web/spacemath.js"></script>
+    <script src="/web/solids.js"></script>
     <script src="/web/geometry.js"></script>
     <script src="/web/tablet.js"></script>
     <script src="/web/ink.js"></script>

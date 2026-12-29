@@ -70,13 +70,213 @@ function openGallery(group = "Asosiy") {
 function paintSolid(i) {
   const s = page().solids?.[i],
     g = $("#solidLayer").children[i];
-  if (s && g && solidNames.has(s.kind)) placeSolid(s, g);
+  if (!s || !g || !solidNames.has(s.kind)) return;
+  placeSolid(s, g);
+  if (pointMode && i === solidSelected && !s.open) drawHandles(s, g);
+}
+// Properties of the selected solid: views, unfolding, drawings inside, own segments.
+let propsOpen = false,
+  pointMode = null, // "seg" or "cut" while points are being chosen
+  chosen = [],
+  poseFrame = 0;
+const solidViews = [
+  ["Burchakdan", 0.39, -0.56],
+  ["Old", 0, 0],
+  ["Yon", 0, -Math.PI / 2],
+  ["Tepa", Math.PI / 2, 0],
+];
+function drawHandles(s, g) {
+  for (const p of SpaceMath.points(s).sort((a, b) => a.z - b.z)) {
+    const n = svgNode("g", {}),
+      on = chosen.includes(p.id);
+    n.dataset.point = p.id;
+    n.append(
+      svgNode("circle", { cx: p.x, cy: p.y, r: 10, fill: "#ffffff01" }),
+      svgNode("circle", {
+        cx: p.x,
+        cy: p.y,
+        r: on ? 5.5 : 4,
+        fill: on ? "#d62839" : "white",
+        stroke: on ? "white" : "#3159e9",
+        "stroke-width": 1.8,
+      }),
+    );
+    g.append(n);
+  }
+}
+function setPointMode(mode) {
+  pointMode = pointMode === mode ? null : mode;
+  chosen = [];
+  if (pointMode) {
+    stopSpin();
+    if (selectedObject()?.open) movePose({ open: 0 });
+  }
+  if (selectedObject()) paintSolid(solidSelected);
+  propsUI();
+}
+function choosePoint(id) {
+  chosen = chosen.includes(id)
+    ? chosen.filter((k) => k !== id)
+    : [...chosen, id];
+  const need = pointMode === "seg" ? 2 : 3;
+  if (chosen.length < need) {
+    paintSolid(solidSelected);
+    return propsUI();
+  }
+  const pick = chosen;
+  chosen = [];
+  if (pointMode === "seg")
+    modifySolid((s) => {
+      const key = pick.slice().sort().join(),
+        rest = (s.seg || []).filter((p) => p.slice().sort().join() !== key);
+      // Joining the same two points again removes the segment.
+      s.seg =
+        rest.length < (s.seg || []).length ? rest : [...rest, pick].slice(-60);
+    });
+  else {
+    const fits = SpaceMath.section(selectedObject().kind, pick);
+    pointMode = null;
+    if (fits) modifySolid((s) => (s.cut = pick));
+    else {
+      paintSolid(solidSelected);
+      toast("Bu uch nuqta kesim hosil qilmaydi. Boshqasini tanlang.");
+    }
+  }
+  propsUI();
+}
+// Moves the solid smoothly to another view or stage of unfolding.
+function stopPose() {
+  if (!poseFrame) return;
+  cancelAnimationFrame(poseFrame);
+  poseFrame = 0;
+  sendSolid(true);
+}
+function movePose(to, ms = 700) {
+  stopSpin();
+  stopPose();
+  const s = selectedObject();
+  if (!s) return;
+  remember();
+  const from = { rx: s.rx, ry: s.ry, open: s.open || 0 },
+    goal = { ...from, ...to },
+    full = Math.PI * 2;
+  // The short way round.
+  goal.ry = from.ry + ((((goal.ry - from.ry + Math.PI) % full) + full) % full) - Math.PI;
+  const start = performance.now();
+  const step = (now) => {
+    if (s !== selectedObject()) return;
+    const t = limit((now - start) / ms, 0, 1),
+      k = t * t * (3 - 2 * t);
+    for (const name of ["rx", "ry", "open"])
+      s[name] = from[name] + (goal[name] - from[name]) * k;
+    paintSolid(solidSelected);
+    if (t < 1) {
+      sendSolid();
+      poseFrame = requestAnimationFrame(step);
+    } else {
+      poseFrame = 0;
+      sendSolid(true);
+    }
+    $("#unfoldBy").value = s.open;
+    if (t === 1) propsUI();
+  };
+  poseFrame = requestAnimationFrame(step);
+}
+function chip(root, label, on, fn) {
+  const b = el("button");
+  b.textContent = label;
+  b.classList.toggle("active", on);
+  b.setAttribute("aria-pressed", String(on));
+  b.onclick = fn;
+  root.append(b);
+}
+function propsUI() {
+  const s = selectedObject();
+  $("#solidProps").hidden = !s || !propsOpen;
+  $("#solidMore").classList.toggle("active", propsOpen);
+  if (!s || !propsOpen) return;
+  $("#unfoldBox").hidden = !SpaceMath.canOpen(s.kind);
+  $("#unfoldNote").hidden = !["sphere", "hemisphere"].includes(s.kind);
+  $("#unfold").textContent = s.open > 0.5 ? "Yig‘ish" : "Yoyish";
+  $("#unfoldBy").value = s.open || 0;
+  const root = $("#solidFeatures"),
+    show = s.show || {};
+  root.replaceChildren();
+  for (const f of SpaceMath.features(s.kind)) {
+    const now = show[f.id] || 0,
+      label = f.double && now ? f.title + (now === 1 ? " · 1" : " · hammasi") : f.title;
+    chip(root, label, now > 0, () =>
+      modifySolid((o) => {
+        const next = { ...o.show };
+        // Off, one, all, off.
+        if (now < (f.double ? 2 : 1)) next[f.id] = now + 1;
+        else delete next[f.id];
+        o.show = next;
+      }),
+    );
+  }
+  $("#joinPoints").classList.toggle("active", pointMode === "seg");
+  $("#cutPoints").classList.toggle("active", pointMode === "cut");
+  $("#cutPoints").hidden = !SpaceMath.canCut(s.kind);
+  $("#clearPoints").hidden = !s.seg?.length && !s.cut;
+  $("#pointHint").textContent = pointMode
+    ? (pointMode === "seg" ? "Ikki nuqtaga" : "Uch nuqtaga") +
+      " ketma-ket teging: " +
+      chosen.length +
+      " / " +
+      (pointMode === "seg" ? 2 : 3)
+    : "";
+}
+function setupProps() {
+  $("#solidMore").onclick = () => {
+    propsOpen = !propsOpen;
+    if (!propsOpen) pointMode = null;
+    chosen = [];
+    paintSolid(solidSelected);
+    propsUI();
+  };
+  $("#closeProps").onclick = $("#solidMore").onclick;
+  for (const [label, rx, ry] of solidViews)
+    chip($("#solidViews"), label, false, () => movePose({ rx, ry }));
+  $("#unfold").onclick = () => {
+    pointMode = null;
+    chosen = [];
+    const s = selectedObject();
+    if (s.open > 0.5) movePose({ open: 0, rx: 0.39, ry: -0.56 }, 1600);
+    else movePose({ open: 1, ...SpaceMath.openPose(s.kind) }, 2200);
+  };
+  let sliding = false;
+  $("#unfoldBy").oninput = (e) => {
+    const s = selectedObject();
+    if (!s) return;
+    stopSpin();
+    stopPose();
+    if (!sliding) remember();
+    sliding = true;
+    pointMode = null;
+    s.open = Number(e.target.value);
+    paintSolid(solidSelected);
+    sendSolid();
+  };
+  $("#unfoldBy").onchange = () => {
+    sliding = false;
+    sendSolid(true);
+    propsUI();
+  };
+  $("#joinPoints").onclick = () => setPointMode("seg");
+  $("#cutPoints").onclick = () => setPointMode("cut");
+  $("#clearPoints").onclick = () =>
+    modifySolid((s) => {
+      delete s.seg;
+      delete s.cut;
+    });
 }
 function selectedObject() {
   return page().solids?.[solidSelected];
 }
 function solidBar() {
   const s = selectedObject();
+  propsUI();
   $("#solidTools").hidden = !s;
   $("#geometry").classList.toggle("active", !!s);
   for (const g of $("#solidLayer").children)
@@ -107,13 +307,20 @@ function resetGeometryUI() {
   cancelAnimationFrame(spinFrame);
   spinFrame = 0;
   solidDrag = null;
+  pointMode = null;
+  chosen = [];
+  cancelAnimationFrame(poseFrame);
+  poseFrame = 0;
   solidSelected = -1;
   solidMode = "turn";
   solidBar();
 }
 function finishSolid() {
+  const last = solidSelected,
+    handles = pointMode;
   if (selectedObject()) sendSolid(true);
   resetGeometryUI();
+  if (handles) paintSolid(last);
 }
 function selectSolid(i) {
   if (solidSelected !== i) {
@@ -207,7 +414,7 @@ function sendSolid(final = false) {
         t: "motion",
         i: solidSelected,
         n: surfaceName(),
-        p: [s.x, s.y, s.size, s.rx, s.ry].map((v) => +v.toFixed(4)),
+        p: [s.x, s.y, s.size, s.rx, s.ry, s.open || 0].map((v) => +v.toFixed(4)),
       });
   }
   if (final) {
@@ -271,8 +478,14 @@ function solidContact(e) {
     return false;
   e.preventDefault();
   e.stopPropagation();
+  const spot = pointMode && e.target.closest("[data-point]");
+  if (spot && !solidDrag) {
+    choosePoint(spot.dataset.point);
+    return true;
+  }
   if (!solidDrag) {
     stopSpin();
+    stopPose();
     selectSolid(+hit.dataset.solid);
     solidDrag = { points: new Map(), edited: false };
   }
@@ -325,6 +538,7 @@ function solidMotion(e) {
 }
 function setupSolids() {
   if (pupil) return;
+  setupProps();
   for (const group of Object.keys(solidGroups)) {
     const b = el("button");
     b.textContent = group;
@@ -571,14 +785,34 @@ function exportSolids(a, sheet, scale, h) {
         x: s.x * scale,
         y: (h - s.y) * scale,
         scale: (s.size / 200) * scale,
-        borderWidth: Number(path.getAttribute("stroke-width")),
-        borderColor: readColor(stroke),
+        opacity: Number(path.getAttribute("fill-opacity") || 1),
         borderOpacity: Number(path.getAttribute("opacity") || 1),
         borderLineCap: LineCapStyle.Round,
       };
+      if (stroke)
+        Object.assign(opts, {
+          borderWidth: Number(path.getAttribute("stroke-width")),
+          borderColor: readColor(stroke),
+        });
       if (path.hasAttribute("stroke-dasharray")) opts.borderDashArray = [3, 3];
       if (fill) opts.color = readColor(fill);
       sheet.drawSvgPath(d, opts);
+    }
+    for (const t of g.querySelectorAll("text")) {
+      const size = (Number(t.getAttribute("font-size")) * s.size * scale) / 200,
+        font = (sheet.serif ||= sheet.doc.embedStandardFont(
+          window.PDFLib.StandardFonts.TimesRomanBold,
+        )),
+        text = t.textContent.replace("₁", "1");
+      sheet.drawText(text, {
+        x:
+          (s.x + (t.getAttribute("x") * s.size) / 200) * scale -
+          font.widthOfTextAtSize(text, size) / 2,
+        y: (h - s.y - (t.getAttribute("y") * s.size) / 200) * scale,
+        size,
+        font,
+        color: readColor(t.getAttribute("fill")),
+      });
     }
   }
 }

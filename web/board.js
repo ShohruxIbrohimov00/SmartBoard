@@ -2,6 +2,7 @@
 document.body.classList.toggle("student", pupil);
 const icons = {
   stylus: "M4 15L16 3a2.8 2.8 0 0 1 4 4L8 19l-6 2zM14 5l4 4M4 15l4 4M13 21h9",
+  props: "M4 6h9m4 0h3M4 12h3m4 0h9M4 18h11m4 0h1M15 4v4M9 10v4M17 16v4",
   hand5:
     "M7 12V5a1.6 1.6 0 0 1 3.2 0v5V3a1.6 1.6 0 0 1 3.2 0v7-5a1.6 1.6 0 0 1 3.2 0v6-3a1.6 1.6 0 0 1 3.2 0v6c0 10-10 10-13 6l-5-7a1.7 1.7 0 0 1 2.5-2L7 14Z",
   cube: "M3 6.5l9-5 9 5V17l-9 5-9-5ZM3 6.5l9 5 9-5M12 11.5V22",
@@ -45,7 +46,6 @@ const icons = {
     "M14 8a4 4 0 1 1-8 0a4 4 0 1 1 8 0M2 21v-2q0-4 8-4t8 4v2M17 4q6 4 0 8M20 16q3 1 2 5",
   chat: "M3 4h18v13h-9l-6 4v-4H3zM8 9h8m-8 4h5",
   hand: "M8 12V5a1.5 1.5 0 0 1 3 0v6-8a1.5 1.5 0 0 1 3 0v8-6a1.5 1.5 0 0 1 3 0v7-4a1.5 1.5 0 0 1 3 0v7a7 7 0 0 1-13 4L3 12q0-3 3-1l2 3z",
-  slow: "M11 6l-7 6 7 6M20 6l-7 6 7 6",
   exit: "M10 4H4v16h6M10 12h12m-6-6 6 6-6 6",
   send: "M2 3l20 9-20 9 4-9zM6 12h16",
   speaker: "M3 9h4l5-5v16l-5-5H3zM16 8q4 4 0 8M19 5q6 7 0 14",
@@ -607,7 +607,6 @@ render();
 let students = [],
   panel = "",
   unread = 0,
-  slow = false,
   hand = false,
   locked = false,
   studentName = "",
@@ -700,8 +699,8 @@ $("#lock").onclick = () => send({ t: "lock", on: !locked });
 $("#chatForm").onsubmit = (e) => {
   e.preventDefault();
   const field = $("#text");
-  if (pupil && ["/hand", "/slow"].includes(field.value.trim())) {
-    $(field.value.trim() === "/hand" ? "#hand" : "#slow").click();
+  if (pupil && field.value.trim() === "/hand") {
+    $("#hand").click();
     field.value = "";
     return;
   }
@@ -711,23 +710,11 @@ $("#chatForm").onsubmit = (e) => {
 function feedback() {
   $("#hand").classList.toggle("active", hand);
   $("#hand span").textContent = hand ? "Qo‘lni tushirish" : "Qo‘l ko‘tarish";
-  $("#slow").classList.toggle("active", slow);
 }
 $("#hand").onclick = () => {
   if (send({ t: "hand", on: !hand })) {
     hand = !hand;
     feedback();
-  }
-};
-$("#slow").onclick = () => {
-  if (!pupil) {
-    if (send({ t: "reset" })) toast("Sekinroq so‘rovlari tozalandi");
-    return;
-  }
-  if (send({ t: "slow", on: !slow })) {
-    slow = !slow;
-    feedback();
-    if (slow) toast("So‘rov ustozga yuborildi");
   }
 };
 function audioUI() {
@@ -799,8 +786,8 @@ function handle(m) {
       break;
     case "motion":
       if (page().n === m.n && page().solids?.[m.i]) {
-        const [x, y, size, rx, ry] = m.p;
-        Object.assign(page().solids[m.i], { x, y, size, rx, ry });
+        const [x, y, size, rx, ry, open = 0] = m.p;
+        Object.assign(page().solids[m.i], { x, y, size, rx, ry, open });
         paintSolid(m.i);
       }
       break;
@@ -924,8 +911,6 @@ function handle(m) {
     case "count":
       students = m.users;
       renderPeople();
-      $("#slow b").textContent = m.slow;
-      $("#slow").classList.toggle("active", m.slow > 0);
       break;
     case "history":
       setTicket(m.ticket);
@@ -940,10 +925,6 @@ function handle(m) {
     case "delete":
       for (const n of $("#messages").children)
         if (n.dataset.id === m.id) n.remove();
-      break;
-    case "reset":
-      slow = false;
-      feedback();
       break;
     case "lower":
       hand = false;
@@ -974,8 +955,6 @@ function closeRoom(reason, code) {
     inviteLabel();
     students = [];
     renderPeople();
-    $("#slow b").textContent = "0";
-    $("#slow").classList.remove("active");
     $("#messages").replaceChildren();
     $("#chat b").hidden = true;
     unread = 0;
@@ -1032,7 +1011,7 @@ function connect() {
     }
     status("Qayta ulanmoqda…");
     if (pupil) toast("Aloqa tiklanmoqda…");
-    slow = hand = false;
+    hand = false;
     feedback();
     setTimeout(
       () => {

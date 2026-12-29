@@ -222,7 +222,6 @@ class Peer:
     def __init__(self, ws):
         self.ws = ws
         self.q = asyncio.Queue(maxsize=96)
-        self.slow = False
         self.hand = False
         self.name = ""
         self.video = None
@@ -328,7 +327,7 @@ class Room:
             users = [dict(id=p.uid, name=p.name, hand=p.hand) for p in self.viewers]
             self.host.send(
                 encode(
-                    dict(t="count", users=users, slow=sum(p.slow for p in self.viewers))
+                    dict(t="count", users=users)
                 )
             )
 
@@ -412,11 +411,11 @@ class Room:
                     pose = m.get("p")
                     if (
                         not isinstance(pose, list)
-                        or len(pose) != 5
+                        or len(pose) not in (5, 6)
                         or not all(isinstance(k, (float, int)) for k in pose)
                     ):
                         return
-                    objs[m["i"]].update(zip(("x", "y", "size", "rx", "ry"), pose))
+                    objs[m["i"]].update(zip(("x", "y", "size", "rx", "ry", "open"), pose))
                 else:
                     objs[m["i"]] = m["s"]
             self.cast(raw, kind == "motion")
@@ -479,10 +478,6 @@ class Room:
             self.mic = bool(m["on"])
             self.cast(self.state())
             return
-        elif kind == "reset":
-            for v in self.viewers:
-                v.slow = False
-            self.counts()
         elif kind == "stroke" and a:
             if self.sizes[a["n"]] + len(raw) > PAGE_LIMIT:
                 # Keep the lesson alive. Clear the live preview of the refused stroke.
@@ -653,9 +648,6 @@ async def live(ws: WebSocket, rid: str):
                     room.chat(peer, m)
                 elif m.get("t") == "hand":
                     peer.hand = bool(m["on"])
-                    room.counts()
-                elif m.get("t") == "slow":
-                    peer.slow = bool(m["on"])
                     room.counts()
             else:
                 break
