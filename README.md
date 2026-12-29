@@ -110,6 +110,8 @@ python manage.py grant @username 30
 
 Bitta hisobda bir vaqtda bitta dars bo‘ladi. Boshqa qurilmada ochilsa, ustoz darsni o‘sha yerda davom ettirishi yoki yangisini boshlashi mumkin.
 
+Internetga joylash: `deploy/README.md`. Ustozlar uchun Android ilova: `android/README.md`.
+
 ## Daftarlar serverda
 
 - Kirgan ustozning daftari bir necha soniyada serverga saqlanadi. Jonli dars paytida ovozga xalaqit bermaslik uchun daqiqada bir marta. Faqat o‘zgargan betlar yuboriladi. Asosiy nusxa qurilmada, shuning uchun internetsiz ham yozish mumkin.

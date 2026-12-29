@@ -1,6 +1,6 @@
 """One teacher per room. Audio and ink fan out through bounded queues."""
 
-import asyncio, json, logging, os, secrets, time
+import asyncio, json, logging, mimetypes, os, secrets, time
 from collections import deque
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -36,6 +36,7 @@ async def lifespan(_):
 
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
 web = Path(__file__).parent / "web"
+mimetypes.add_type("application/manifest+json", ".webmanifest")
 app.mount("/web", StaticFiles(directory=web))
 rooms = {}
 import accounts, books, telegram
@@ -172,6 +173,24 @@ async def shell_worker():
         media_type="application/javascript",
         headers={"Cache-Control": "no-cache"},
     )
+
+
+@app.get("/.well-known/assetlinks.json")
+async def asset_links():
+    """Lets the Android app show this site without an address bar."""
+    prints = os.getenv("ANDROID_CERT_SHA256", "").upper().replace(",", " ").split()
+    if not prints:
+        raise HTTPException(404)
+    return [
+        dict(
+            relation=["delegate_permission/common.handle_all_urls"],
+            target=dict(
+                namespace="android_app",
+                package_name="uz.smartboard.teacher",
+                sha256_cert_fingerprints=prints,
+            ),
+        )
+    ]
 
 
 @app.get("/")

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">SmartBoard</string>
+    <color name="bar">#FFFFFF</color>
+    <color name="icon">#3159E9</color>
+    <style name="Launch" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/bar</item>
+    </style>
+</resources>

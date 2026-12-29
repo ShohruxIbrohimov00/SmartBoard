@@ -1,0 +1,12 @@
+.git
+.env
+data
+backups
+android
+deploy
+.venv
+venv
+node_modules
+**/__pycache__
+*_test.py
+testkit.py

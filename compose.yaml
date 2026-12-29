@@ -1,0 +1,55 @@
+# One server: SmartBoard, PostgreSQL and Caddy, which gets HTTPS certificates itself.
+name: smartboard
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://smartboard:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD .env faylida yoq}@db:5432/smartboard
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:?TELEGRAM_BOT_TOKEN .env faylida yoq}
+      PUBLIC_URL: https://${DOMAIN:?DOMAIN .env faylida yoq}
+      SUPPORT_CONTACT: ${SUPPORT_CONTACT:-}
+      TRIAL_DAYS: ${TRIAL_DAYS:-14}
+      QUOTA_MB: ${QUOTA_MB:-1024}
+      MAX_ROOMS: ${MAX_ROOMS:-100}
+      ANDROID_CERT_SHA256: ${ANDROID_CERT_SHA256:-}
+      # Port 8020 is not published, so every request comes through Caddy.
+      FORWARDED_ALLOW_IPS: "*"
+    volumes:
+      - files:/data
+  db:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: smartboard
+      POSTGRES_DB: smartboard
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U smartboard -d smartboard"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on:
+      - app
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      DOMAIN: ${DOMAIN}
+      UPSTREAM: app:8020
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy:/data
+volumes:
+  files:
+  db:
+  caddy:

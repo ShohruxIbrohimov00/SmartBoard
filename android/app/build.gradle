@@ -1,0 +1,60 @@
+plugins {
+    id 'com.android.application'
+}
+
+def host = providers.gradleProperty('smartboardHost').get()
+def keys = new Properties()
+def keyFile = rootProject.file('keystore.properties')
+if (keyFile.exists()) keyFile.withInputStream { keys.load(it) }
+
+android {
+    namespace 'uz.smartboard.teacher'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId 'uz.smartboard.teacher'
+        minSdk 24
+        targetSdk 36
+        // Raise versionCode for every APK given to teachers.
+        versionCode 1
+        versionName '0.7'
+        manifestPlaceholders = [host: host]
+        resValue 'string', 'launch_url', "https://${host}/"
+        // Android checks this against https://<host>/.well-known/assetlinks.json
+        resValue 'string', 'asset_statements',
+            "[{\\\"relation\\\":[\\\"delegate_permission/common.handle_all_urls\\\"]," +
+            "\\\"target\\\":{\\\"namespace\\\":\\\"web\\\",\\\"site\\\":\\\"https://${host}\\\"}}]"
+    }
+    signingConfigs {
+        if (keyFile.exists()) {
+            release {
+                storeFile rootProject.file(keys['storeFile'])
+                storePassword keys['storePassword']
+                keyAlias keys['keyAlias']
+                keyPassword keys['keyPassword']
+            }
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')
+            signingConfig signingConfigs.findByName('release')
+        }
+    }
+    buildFeatures {
+        resValues true
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+if (host == 'doska.example.com')
+    logger.warn('smartboardHost is still the example domain. Set it in gradle.properties.')
+
+dependencies {
+    implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.7.4'
+}
