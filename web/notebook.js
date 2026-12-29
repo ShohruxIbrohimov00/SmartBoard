@@ -7,13 +7,12 @@ let db,
   readyToSave = false,
   model = null,
   loadId = 0,
-  activeKey = null,
+  shownAid = null, // The file now in #picture or #model.
   activeImage = null,
   turning = false,
   moving = false,
   selected = 0,
   abortTask = false;
-const res = (name) => window.bundled?.[name] || "/web/vendor/" + name;
 const assetID = () =>
   Array.from(crypto.getRandomValues(new Uint8Array(16)), (v) =>
     v.toString(16).padStart(2, "0"),
@@ -32,7 +31,9 @@ async function restore() {
     const store = db.transaction("book").objectStore("book");
     const saved = await waitRequest(store.get("current"));
     if (saved && saved.pages.length) {
-      const keys = [...new Set(saved.pages.map((a) => a.aid).filter(Boolean))];
+      const keys = [
+        ...new Set([...saved.pages, ...(saved.sheets || [])].flatMap(fileIDs)),
+      ];
       const files = db.transaction("book").objectStore("book");
       await Promise.all(
         keys.map(async (k) => {
@@ -41,6 +42,7 @@ async function restore() {
         }),
       );
       pages = saved.pages;
+      useSheets(saved.sheets || []);
       pageNo = saved.pageNo;
       if (saved.cloud) cloud = saved.cloud;
       scrollTarget = pageNo;
@@ -74,15 +76,26 @@ async function restore() {
 let dirty = new Set();
 function save() {
   if (pupil || !db || !readyToSave) return;
-  const keys = new Set(pages.map((a) => a.aid).filter(Boolean));
+  const all = allPages(),
+    keys = new Set(all.flatMap(fileIDs));
+  // A deleted picture must survive for as long as undo can bring it back.
+  if ([...assets.keys()].some((k) => !keys.has(k)))
+    for (const old of [
+      ...undo,
+      ...redo,
+      ...[...histories.values()].flat(2),
+      { ink: clipboard },
+    ])
+      fileIDs(old).forEach((k) => keys.add(k));
   const tx = db.transaction("book", "readwrite"),
     store = tx.objectStore("book");
-  store.put({ pages, pageNo, cloud }, "current");
+  store.put({ pages, sheets: all.slice(pages.length), pageNo, cloud }, "current");
   const changed = [];
   for (const [k, blob] of assets) {
     if (!keys.has(k)) {
       store.delete(k);
       assets.delete(k);
+      dropPicture(k);
       dirty.delete(k);
     } else if (!dirty.has(k)) {
       store.put(blob, k);
@@ -100,10 +113,12 @@ function save() {
     toast("Qurilmada joy yetarli emas. Daftarni PDF saqlang.");
   };
 }
-async function uploadAsset(a) {
-  const id = a.aid,
-    r = room;
-  if (!id || pupil || !r || uploaded.has(id) || !assets.has(id)) return;
+async function uploadFiles(a) {
+  for (const id of fileIDs(a)) await uploadFile(id);
+}
+async function uploadFile(id) {
+  const r = room;
+  if (pupil || !r || uploaded.has(id) || !assets.has(id)) return;
   uploaded.add(id);
   try {
     const resp = await fetch("/asset/" + r.rid + "/" + id, {
@@ -118,27 +133,32 @@ async function uploadAsset(a) {
     toast("Faylni uzatib bo‘lmadi. Sahifani qayta oching.");
   }
 }
-async function downloadAsset(a) {
-  if (requesting.has(a.aid)) return requesting.get(a.aid);
-  const promise = fetchPage(a);
-  requesting.set(a.aid, promise);
+async function fetchFile(id) {
+  if (requesting.has(id)) return requesting.get(id);
+  const promise = findFile(id);
+  requesting.set(id, promise);
   try {
     return await promise;
   } finally {
-    requesting.delete(a.aid);
+    requesting.delete(id);
   }
 }
-async function fetchPage(a) {
-  const id = a.aid;
+async function findFile(id) {
   if (assets.has(id)) return assets.get(id);
   if (!pupil || !room) throw Error("Fayl topilmadi");
+  const wanted = () =>
+    [parent(), ...sheets.values()].some((a) => fileIDs(a).includes(id));
   for (let i = 0; i < 8; i++) {
-    if (page().aid !== id) return null;
+    if (!wanted()) return null;
     const r = await fetch("/asset/" + room.rid + "/" + id, { priority: "low" });
     if (r.status === 200) {
       const blob = await r.blob();
       assets.set(id, blob);
-      if (assets.size > 6) assets.delete(assets.keys().next().value);
+      if (assets.size > 24) {
+        const old = assets.keys().next().value;
+        assets.delete(old);
+        dropPicture(old);
+      }
       return blob;
     }
     await new Promise((r) => setTimeout(r, Math.min(4000, 500 * (i + 1))));
@@ -146,26 +166,16 @@ async function fetchPage(a) {
   throw Error("Fayl kutilmoqda…");
 }
 function applyView() {
-  const a = page(),
-    [z, x, y] = a.view || [1, 0.5, 0.5],
-    h = a.h || 900;
-  const vb = [(1600 - 1600 / z) * x, (h - h / z) * y, 1600 / z, h / z];
-  $("#board").setAttribute("viewBox", vb.join(" "));
-  $("#model").style.transform =
-    "translate(" +
-    -100 * (z - 1) * x +
-    "%," +
-    -100 * (z - 1) * y +
-    "%) scale(" +
-    z +
-    ")";
+  placeSurfaces();
   if (picked) drawPicked();
+  const [z, , , w = 1, h = 1] = page().view || [1];
   $("#zoom").textContent = Math.round(z * 100) + "%";
   $("#less").disabled = z <= 1;
-  $("#moreZoom").disabled = z >= 5;
-  $("#pan").disabled = z <= 1;
-  if (z <= 1) moving = false;
+  $("#moreZoom").disabled = z >= MAX_ZOOM;
+  $("#pan").disabled = w >= 1 && h >= 1;
+  if (w >= 1 && h >= 1) moving = false;
   modeUI();
+  sharpen();
 }
 function modeUI() {
   $("#orbit").hidden = !page().model;
@@ -178,14 +188,97 @@ function modeUI() {
       : "crosshair";
 }
 function applyPose() {
-  if (model) model.draw(page().pose);
+  if (model) model.draw(parent().pose);
 }
-function setZoom(z) {
+// Around a screen point, or around the middle of what is visible.
+function setZoom(z, cx, cy) {
+  z = clamp(z, 1, MAX_ZOOM);
+  if (cx === undefined) {
+    const r = board.getBoundingClientRect(),
+      f = stage.getBoundingClientRect();
+    cx = (Math.max(r.left, f.left) + Math.min(r.right, f.right)) / 2;
+    cy = (Math.max(r.top, f.top) + Math.min(r.bottom, f.bottom)) / 2;
+  }
+  zoomAt(z, ...pointUnder(cx, cy), cx, cy);
+  sendView(true);
+  sendFocus();
+}
+let sharpTimer,
+  sharpRun = 0,
+  sharpNow = null;
+function sharpen() {
+  clearTimeout(sharpTimer);
+  sharpTimer = setTimeout(paintSharp, 170);
+}
+function clearSharp() {
+  sharpRun++;
+  $("#sharp").removeAttribute("href");
+  if (sharpNow) URL.revokeObjectURL(sharpNow.url);
+  sharpNow = null;
+}
+async function paintSharp() {
   const a = page();
-  a.view = [clamp(z, 1, 5), ...(a.view || [1, 0.5, 0.5]).slice(1)];
-  applyView();
-  send({ t: "view", aid: a.aid, view: a.view });
-  scheduleSave();
+  if (!a.pdf || !assets.has(a.aid) || !stage) return;
+  const box = board.getBoundingClientRect(),
+    f = stage.getBoundingClientRect(),
+    [x, y, w, h] = visible(a),
+    unit = w / Math.max(1, box.width),
+    dpr = Math.min(devicePixelRatio || 1, 3);
+  if ((1600 * dpr) / unit < (a.px || 1700) * 1.15) return;
+  // What is on the screen, and a little more for small moves.
+  const m = 0.12 * f.width;
+  const x0 = Math.max(0, x + (Math.max(box.left, f.left) - m - box.left) * unit),
+    y0 = Math.max(0, y + (Math.max(box.top, f.top) - m - box.top) * unit),
+    x1 = Math.min(1600, x + (Math.min(box.right, f.right) + m - box.left) * unit),
+    y1 = Math.min(a.h, y + (Math.min(box.bottom, f.bottom) + m - box.top) * unit);
+  if (x1 - x0 < 1 || y1 - y0 < 1) return;
+  const density = Math.min(
+    dpr / unit,
+    Math.sqrt(9e6 / ((x1 - x0) * (y1 - y0))),
+  );
+  const s = sharpNow,
+    k = m * unit * 0.9;
+  if (
+    s?.aid === a.aid &&
+    s.density > density * 0.85 &&
+    s.x <= Math.max(0, x0 + k) &&
+    s.y <= Math.max(0, y0 + k) &&
+    s.X >= Math.min(1600, x1 - k) &&
+    s.Y >= Math.min(a.h, y1 - k)
+  )
+    return;
+  const run = ++sharpRun;
+  try {
+    const pdf = await fetchFile(a.pdf);
+    if (!pdf || run !== sharpRun) return;
+    const blob = await pdfRegion(
+      a.pdf,
+      pdf,
+      assets.get(a.aid),
+      [x0, y0, x1 - x0, y1 - y0],
+      density,
+    );
+    if (!blob || run !== sharpRun || page().aid !== a.aid) return;
+    const url = URL.createObjectURL(blob),
+      old = sharpNow?.url;
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    if (run !== sharpRun) return URL.revokeObjectURL(url);
+    const node = $("#sharp");
+    for (const [name, v] of Object.entries({
+      x: x0,
+      y: y0,
+      width: x1 - x0,
+      height: y1 - y0,
+      href: url,
+    }))
+      node.setAttribute(name, v);
+    if (old) setTimeout(() => URL.revokeObjectURL(old), 1000);
+    sharpNow = { aid: a.aid, url, density, x: x0, y: y0, X: x1, Y: y1 };
+  } catch {
+    // The picture made at import stays.
+  }
 }
 function busy(text) {
   $("#busy").textContent = text;
@@ -194,33 +287,41 @@ function busy(text) {
 async function showMedia(a) {
   const id = ++loadId,
     svg = $("#board"),
-    h = a.h || 900;
-  svg.dataset.ratio = 1600 / h;
-  svg
-    .querySelectorAll(":scope>rect, #picture")
-    .forEach((n) => n.setAttribute("height", h));
+    same = a.aid && shownAid === a.aid,
+    orbiting = turning;
+  svg.dataset.ratio = 1600 / (a.h || 900);
+  drawBackground(a);
   svg
     .querySelector(":scope>rect")
     .setAttribute("fill", a.model ? "transparent" : "white");
   turning = false;
   moving = false;
-  applyView();
-  fit();
-  if (!a.model && a.aid && activeImage && activeKey === a.aid) return;
+  $("#model").hidden = !a.model;
+  for (const n of [$("#picture"), $("#sharp")])
+    n.style.display = a.aid && !a.model ? "" : "none";
+  busy("");
+  // A solution sheet covers the page for a moment. The page keeps its picture.
+  if (a.sheet) return fit();
+  if (same) {
+    turning = !!a.model && orbiting;
+    if (a.model) applyPose();
+    return fit();
+  }
+  shownAid = null;
+  clearSharp();
   model?.dispose();
   model = null;
   $("#model").replaceChildren();
-  $("#model").hidden = !a.model;
   $("#picture").removeAttribute("href");
   if (activeImage) {
     URL.revokeObjectURL(activeImage);
     activeImage = null;
   }
-  busy("");
+  fit();
   if (!a.aid) return;
   busy("Yuklanmoqda…");
   try {
-    const file = await downloadAsset(a);
+    const file = await fetchFile(a.aid);
     if (id !== loadId || !file) return;
     if (a.model) {
       const loaded = await (await import(res("model.mjs"))).load(file);
@@ -230,15 +331,17 @@ async function showMedia(a) {
       }
       model = loaded;
       $("#model").append(loaded.canvas);
+      shownAid = a.aid;
       applyPose();
       if (!pupil) {
         turning = true;
         modeUI();
       }
     } else {
-      activeKey = a.aid;
       activeImage = URL.createObjectURL(file);
       $("#picture").setAttribute("href", activeImage);
+      shownAid = a.aid;
+      sharpen();
     }
     busy("");
   } catch (e) {
@@ -249,8 +352,8 @@ async function showMedia(a) {
   }
 }
 function setupNavigation() {
-  $("#less").onclick = () => setZoom((page().view?.[0] || 1) / 1.35);
-  $("#moreZoom").onclick = () => setZoom((page().view?.[0] || 1) * 1.35);
+  $("#less").onclick = () => setZoom(zoomNow() / 1.35);
+  $("#moreZoom").onclick = () => setZoom(zoomNow() * 1.35);
   $("#zoom").onclick = () => setZoom(1);
   $("#pan").onclick = () => {
     moving = !moving;
@@ -272,8 +375,9 @@ function setupNavigation() {
   const svg = $("#board");
   const transmit = () => {
     const a = page();
-    if (drag.kind === "pose") send({ t: "pose", pose: a.pose, aid: a.aid });
-    else send({ t: "view", view: a.view, aid: a.aid });
+    if (drag.kind === "pose")
+      send({ t: "pose", n: surfaceName(), pose: a.pose, aid: a.aid });
+    else sendView(true);
   };
   svg.addEventListener("pointerdown", (e) => {
     if ((!moving && !turning) || drag || pupil || e.button !== 0) return;
@@ -284,7 +388,7 @@ function setupNavigation() {
       x: e.clientX,
       y: e.clientY,
       kind,
-      origin: page()[kind] || [0.18, -0.32, 1],
+      origin: turning ? page().pose || [0.18, -0.32, 1] : visible(page()),
     };
   });
   svg.addEventListener("pointermove", (e) => {
@@ -297,11 +401,9 @@ function setupNavigation() {
       page().pose = [clamp(i + dy * 4, -Math.PI, Math.PI), j + dx * 6, k];
       applyPose();
     } else {
-      page().view = [
-        i,
-        clamp(j - dx / (i - 1), 0, 1),
-        clamp(k - dy / (i - 1), 0, 1),
-      ];
+      const a = page(),
+        [x, y, w, h] = drag.origin;
+      setOrigin(a, x - dx * w, y - dy * h);
       applyView();
     }
     if (performance.now() - last > 50) {
@@ -329,51 +431,63 @@ function task(title, progress) {
 function checkAbort() {
   if (abortTask) throw Error("Bekor qilindi");
 }
-function jpeg(c) {
-  return new Promise((resolve, reject) =>
-    c.toBlob(
-      (b) => (b ? resolve(b) : reject(Error("Rasmni tayyorlab bo‘lmadi"))),
-      "image/jpeg",
-      0.92,
-    ),
-  );
+async function loadWriter() {
+  if (!window.PDFLib)
+    await new Promise((ok, no) => {
+      const s = el("script");
+      s.src = res("pdf-lib.min.js");
+      s.onload = ok;
+      s.onerror = () => no(Error("PDF moduli ochilmadi"));
+      document.head.append(s);
+    });
+  return window.PDFLib;
 }
-function canvas(w, h) {
-  const c = el("canvas");
-  c.width = Math.round(w);
-  c.height = Math.round(h);
-  const g = c.getContext("2d");
-  g.fillStyle = "#fff";
-  g.fillRect(0, 0, c.width, c.height);
-  return c;
-}
-let pdfEngine;
-async function readPDF(file, put) {
-  if (!pdfEngine) {
-    pdfEngine = await import(res("pdf.min.mjs"));
-    pdfEngine.GlobalWorkerOptions.workerSrc = res("pdf.worker.min.mjs");
-  }
-  const doc = await pdfEngine.getDocument({
-    data: new Uint8Array(await file.arrayBuffer()),
-    isEvalSupported: false,
-    useSystemFonts: true,
-    stopAtErrors: false,
-  }).promise;
+// Cuts single pages out of a PDF. Null when that is not possible or not worth it.
+async function pageCutter(file) {
+  if (file.size > 150 * 1024 ** 2) return null;
   try {
+    const { PDFDocument } = await loadWriter();
+    const book = await PDFDocument.load(await file.arrayBuffer(), {
+      updateMetadata: false,
+    });
+    return async (i) => {
+      try {
+        const one = await PDFDocument.create();
+        one.addPage((await one.copyPages(book, [i]))[0]);
+        const bytes = await one.save();
+        return bytes.length <= 3 * 1024 ** 2
+          ? new Blob([bytes], { type: "application/pdf" })
+          : null;
+      } catch {
+        return null;
+      }
+    };
+  } catch {
+    return null; // Encrypted or unusual.
+  }
+}
+async function readPDF(file, put) {
+  const doc = await openPDF(await file.arrayBuffer());
+  try {
+    const cutPage = await pageCutter(file);
     for (let i = 1; i <= doc.numPages; i++) {
       checkAbort();
       task("PDF ochilmoqda", file.name + " · " + i + " / " + doc.numPages);
       const p = await doc.getPage(i),
         v = p.getViewport({ scale: 1 }),
-        vp = p.getViewport({ scale: 2400 / Math.max(v.width, v.height) });
+        single = await cutPage?.(i - 1),
+        // Without its own PDF the page needs a larger picture to stay readable.
+        side = single ? 2400 : 3800,
+        vp = p.getViewport({ scale: side / Math.max(v.width, v.height) });
       const c = canvas(vp.width, vp.height);
       await p.render({ canvasContext: c.getContext("2d"), viewport: vp })
         .promise;
-      const png = await new Promise((resolve) =>
-        c.toBlob(resolve, "image/png"),
-      );
-      const image = png && png.size <= 1600 * 1024 ? png : await jpeg(c);
-      put(image, c.width, c.height, file.name + " · " + i);
+      const png = single
+        ? await new Promise((resolve) => c.toBlob(resolve, "image/png"))
+        : null;
+      const image =
+        png && png.size <= 1600 * 1024 ? png : await jpeg(c, single ? 0.92 : 0.86);
+      put(image, c.width, c.height, file.name + " · " + i, false, single);
       c.width = c.height = 1;
       p.cleanup();
     }
@@ -384,10 +498,7 @@ async function readPDF(file, put) {
 function placePages(items, where) {
   const empty =
     items[0]?.aid &&
-    pages.length === 1 &&
-    !page().aid &&
-    !page().ink.length &&
-    !page().solids?.length;
+    blankBook();
   const at = empty
     ? 0
     : where === "end"
@@ -402,7 +513,7 @@ async function importFiles(files, where) {
   if (!files.length) return;
   const list = [],
     added = [];
-  function put(blob, w, h, name, isModel = false) {
+  function put(blob, w, h, name, isModel = false, single = null) {
     const key = assetID();
     added.push([key, blob]);
     list.push({
@@ -412,7 +523,13 @@ async function importFiles(files, where) {
       model: isModel,
       grid: false,
       ink: [],
+      px: Math.round(w),
     });
+    if (single) {
+      const pdf = assetID();
+      added.push([pdf, single]);
+      list.at(-1).pdf = pdf;
+    }
   }
   try {
     await restored;
@@ -434,15 +551,8 @@ async function importFiles(files, where) {
           true,
         );
       } else if (/\.(png|jpe?g|webp)$/i.test(f.name)) {
-        const bitmap = await createImageBitmap(f);
-        const scale = Math.min(1, 2600 / Math.max(bitmap.width, bitmap.height));
-        const c = canvas(
-          Math.max(1, bitmap.width * scale),
-          Math.max(1, bitmap.height * scale),
-        );
-        c.getContext("2d").drawImage(bitmap, 0, 0, c.width, c.height);
-        bitmap.close();
-        put(await jpeg(c), c.width, c.height, f.name);
+        const { blob, w, h } = await shrinkPicture(f, 2600);
+        put(blob, w, h, f.name);
       } else throw Error("Fayl turi qo‘llanmaydi");
     }
     checkAbort();
@@ -518,7 +628,7 @@ function thumbnails() {
   chooseSheet(selected);
 }
 function rearrange(next) {
-  const current = page();
+  const current = parent();
   next();
   changePage(Math.max(0, pages.indexOf(current)));
   thumbnails();
@@ -539,6 +649,7 @@ function setupNotebook() {
     abortTask = true;
   };
   $("#book").onclick = () => {
+    closeSheet();
     selected = pageNo;
     $("#organizer").showModal();
     thumbnails();
@@ -553,7 +664,7 @@ function setupNotebook() {
   $("#forwardPage").onclick = () => moveTo(selected + 1);
   $("#duplicate").onclick = () =>
     rearrange(() =>
-      pages.splice(selected + 1, 0, structuredClone(pages[selected++])),
+      pages.splice(selected + 1, 0, cloneWithSheets(pages[selected++])),
     );
   $("#removePage").onclick = () => {
     if (confirm("Tanlangan sahifa o‘chirilsinmi?"))
@@ -567,15 +678,27 @@ function setupNotebook() {
     placePages([blank()], $("#place").value);
     thumbnails();
   };
-  $("#importBtn").onclick = () => $("#file").click();
+  $("#importBtn").onclick = () => {
+    onPage = false;
+    $("#file").click();
+  };
+  // From the toolbar a picture goes onto the open page or solution.
+  let onPage = false;
   $("#addImage").onclick = () => {
     selected = pageNo;
     $("#place").value = "end";
+    onPage = true;
     $("#file").click();
   };
   $("#file").onchange = (e) => {
-    const files = [...e.target.files];
+    let files = [...e.target.files];
     e.target.value = "";
+    if (onPage) {
+      const isPicture = (f) => /\.(png|jpe?g|webp)$/i.test(f.name);
+      insertPictures(files.filter(isPicture));
+      files = files.filter((f) => !isPicture(f));
+      if (files.length) closeSheet();
+    }
     $("#organizer").close();
     importFiles(files, $("#place").value);
   };
@@ -588,15 +711,7 @@ function setupNotebook() {
 async function exportPDF() {
   task("PDF tayyorlanmoqda");
   try {
-    if (!window.PDFLib)
-      await new Promise((ok, no) => {
-        const s = el("script");
-        s.src = res("pdf-lib.min.js");
-        s.onload = ok;
-        s.onerror = () => no(Error("PDF moduli ochilmadi"));
-        document.head.append(s);
-      });
-    const { PDFDocument, rgb, LineCapStyle } = window.PDFLib;
+    const { PDFDocument, rgb, LineCapStyle } = await loadWriter();
     const doc = await PDFDocument.create();
     let modelModule;
     for (const [i, a] of pages.entries()) {
@@ -631,23 +746,26 @@ async function exportPDF() {
           height: h * scale,
         });
       }
-      if (a.grid) {
-        const grid = { color: rgb(0.8, 0.85, 0.93), thickness: 0.5 };
-        for (let x = 0; x < 1600; x += 40)
-          sheet.drawLine({
-            ...grid,
-            start: { x: x * scale, y: 0 },
-            end: { x: x * scale, y: h * scale },
-          });
-        for (let y = h; y > 0; y -= 40)
-          sheet.drawLine({
-            ...grid,
-            start: { x: 0, y: y * scale },
-            end: { x: 1600 * scale, y: y * scale },
-          });
-      }
+      if (a.grid) exportPaper(a, sheet, scale, h);
       if (a.solids?.length) exportSolids(a, sheet, scale, h);
       for (const s of a.ink) {
+        if (s.k === "img" || s.k === "text") {
+          const data = await objectImage(s);
+          if (!data) continue;
+          const [x, y, u, v] = s.p;
+          sheet.drawImage(
+            data.type === "image/png"
+              ? await doc.embedPng(await data.arrayBuffer())
+              : await doc.embedJpg(await data.arrayBuffer()),
+            {
+              x: Math.min(x, u) * scale,
+              y: (h - Math.max(y, v)) * scale,
+              width: Math.abs(u - x) * scale,
+              height: Math.abs(v - y) * scale,
+            },
+          );
+          continue;
+        }
         const color = rgb(
           ...s.c
             .slice(1)
@@ -696,9 +814,73 @@ async function exportPDF() {
     anchor.click();
     anchor.remove();
     setTimeout(() => URL.revokeObjectURL(anchor.href), 60000);
+    if (pages.some((a) => a.notes?.length))
+      toast(
+        "PDF tayyor. Yechim varaqlari unga kirmaydi: ular tizimda, havola orqali ochiladi.",
+      );
   } catch (e) {
     alert("PDF · " + e.message);
   } finally {
     $("#progress").close();
   }
+}
+function exportPaper(a, sheet, scale, h) {
+  const { rgb, StandardFonts } = window.PDFLib;
+  const ink = { color: rgb(0.8, 0.85, 0.93), thickness: 0.5 };
+  const line = (x, y, u, v, style = ink) =>
+    sheet.drawLine({
+      ...style,
+      start: { x: x * scale, y: (h - y) * scale },
+      end: { x: u * scale, y: (h - v) * scale },
+    });
+  if (a.grid === "dots") {
+    for (let y = 20; y < h; y += 40)
+      for (let x = 20; x < 1600; x += 40)
+        sheet.drawCircle({
+          x: x * scale,
+          y: (h - y) * scale,
+          size: 2.6 * scale,
+          color: rgb(0.7, 0.76, 0.86),
+        });
+    return;
+  }
+  if (a.grid === "lines") {
+    for (let y = 60; y < h; y += 60) line(0, y, 1600, y);
+    return;
+  }
+  for (let x = 0; x < 1600; x += 40) line(x, 0, x, h);
+  for (let y = 0; y < h; y += 40) line(0, y, 1600, y);
+  if (a.grid !== "axes") return;
+  const { lines, numbers } = axesOf(h),
+    dark = { color: rgb(0.35, 0.42, 0.55), thickness: 2.5 * scale },
+    font = sheet.doc.embedStandardFont(StandardFonts.Helvetica);
+  for (const l of lines) line(...l, dark);
+  for (const [x, y, raw] of numbers) {
+    const text = raw.replace("−", "-"),
+      size = 21 * scale;
+    sheet.drawText(text, {
+      x: x * scale - font.widthOfTextAtSize(text, size) / 2,
+      y: (h - y) * scale,
+      size,
+      font,
+      color: dark.color,
+    });
+  }
+}
+// The standard PDF fonts lack Uzbek and Cyrillic letters, so text goes in as a picture.
+async function objectImage(s) {
+  if (s.k === "img") return assets.get(s.aid);
+  const [x, y, u, v] = s.p,
+    k = Math.min(4, 4000 / Math.max(u - x, v - y)),
+    c = el("canvas"),
+    g = c.getContext("2d");
+  c.width = Math.ceil((u - x) * k);
+  c.height = Math.ceil((v - y) * k);
+  g.scale(k, k);
+  g.fillStyle = s.c;
+  g.font = s.w + "px " + TEXT_FONT;
+  s.text
+    .split("\n")
+    .forEach((t, i) => g.fillText(t, 0, s.w * (0.95 + i * TEXT_LINE)));
+  return new Promise((ok) => c.toBlob(ok, "image/png"));
 }

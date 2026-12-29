@@ -4,74 +4,6 @@ const tabletPrefs = { pressure: true, gain: 3, palm: "normal", undo: false };
 let inputKind = null,
   wet = null,
   paintFrame = 0;
-function variablePen(s) {
-  return s.k === "pen" && s.q?.length > 0 && s.q.length * 2 === s.p.length;
-}
-function penWidth(s, i) {
-  if (!s.q) return s.w;
-  const q = limit((s.q[i] ?? 50) / 100, 0, 1);
-  return s.w * limit(1 + (q - 0.5) * (0.6 + 0.29 * (s.gain || 3)), 0.25, 2.1);
-}
-function pressureShape(s, target) {
-  const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
-  const left = [],
-    right = [],
-    p = s.p,
-    n = s.q.length;
-  const fmt = (x) => Math.round(x * 100) / 100;
-  const xy = (x, y) => fmt(x) + " " + fmt(y);
-  let tail, head;
-  for (let i = 0; i < n; i++) {
-    const j = i * 2,
-      a = Math.max(0, j - 2),
-      b = Math.min(j + 2, p.length - 2);
-    let dx = p[b] - p[a],
-      dy = p[b + 1] - p[a + 1];
-    if (dx === 0 && dy === 0) dx = 1;
-    const r = penWidth(s, i) / 2,
-      k = r / Math.hypot(dx, dy),
-      x = p[j],
-      y = p[j + 1];
-    dx *= k;
-    dy *= k;
-    left.push(xy(x - dy, y + dx));
-    right.push(xy(x + dy, y - dx));
-    if (i === 0)
-      head =
-        "C" +
-        xy(x + dy - 1.33 * dx, y - dx - 1.33 * dy) +
-        " " +
-        xy(x - dy - 1.33 * dx, y + dx - 1.33 * dy) +
-        " " +
-        left[0];
-    if (i === n - 1)
-      tail =
-        "C" +
-        xy(x - dy + 1.33 * dx, y + dx + 1.33 * dy) +
-        " " +
-        xy(x + dy + 1.33 * dx, y - dx + 1.33 * dy) +
-        " " +
-        right[i];
-  }
-  path.setAttribute(
-    "d",
-    "M" +
-      left.join("L") +
-      tail +
-      right
-        .reverse()
-        .slice(1)
-        .map((t) => "L" + t)
-        .join("") +
-      head +
-      "Z",
-  );
-  path.dataset.pressure = "1";
-  path.setAttribute("fill", s.c);
-  path.setAttribute("stroke", "none");
-  target.append(path);
-  return path;
-}
 function beginWet() {
   if (draft.k !== "pen") return;
   const c = $("#wetInk"),
@@ -200,12 +132,7 @@ function sendView(final = false) {
   const now = performance.now();
   if (final || now - lastView >= 58) {
     lastView = now;
-    send({
-      t: "view",
-      n: pageNo,
-      aid: page().aid,
-      view: page().view || [1, 0.5, 0.5],
-    });
+    send({ t: "view", n: surfaceName(), aid: page().aid, view: page().view });
   }
   if (final) scheduleSave();
 }
@@ -217,32 +144,47 @@ function pair() {
     d: Math.max(10, Math.hypot(a.x - b.x, a.y - b.y)),
   };
 }
+const MAX_ZOOM = 8;
+// The page point (u, v) goes under the screen point (cx, cy). Returns how many pixels
+// are missing below or above, because the page ends there.
+function zoomAt(z, u, v, cx, cy, scroll = scroller.scrollTop) {
+  const a = page();
+  a.view = [z, ...(a.view || [1, 0.5, 0.5]).slice(1)];
+  measure();
+  const box = front ? sheetBox : pageBox,
+    out = scroller.getBoundingClientRect(),
+    unit = (z * (front ? sheetBox.w : slotWidth)) / 1600;
+  const x = u - (cx - out.left - track.offsetLeft - box.x) / unit,
+    y = v - (cy - out.top + scroll - box.y) / unit;
+  setOrigin(a, x, y);
+  applyView();
+  return (y - visible(a)[1]) * unit;
+}
+function pointUnder(x, y) {
+  const p = localPoint(x, y);
+  return [p.x, p.y];
+}
 function startPinch() {
   swipe = null;
   cancelTouchStroke();
   const m = pair(),
-    r = board.getBoundingClientRect();
-  const [z, u, v] = page().view || [1, 0.5, 0.5];
+    [u, v] = pointUnder(m.x, m.y);
   pinch = {
     ...m,
-    r,
-    z,
     u,
     v,
+    z: zoomNow(),
     scroll: scroller.scrollTop,
     page: page(),
     time: performance.now(),
     moved: false,
-    ax: ((m.x - r.left) / r.width + (z - 1) * u) / z,
-    ay: ((m.y - r.top) / r.height + (z - 1) * v) / z,
   };
 }
 function paintPinch() {
   viewFrame = 0;
   if (!pinch || fingers.size !== 2 || pinch.page !== page()) return;
   const p = pinch,
-    m = pair(),
-    r = p.r;
+    m = pair();
   if (
     !p.moved &&
     Math.max(Math.abs(m.d - p.d), Math.hypot(m.x - p.x, m.y - p.y)) < 5
@@ -250,19 +192,11 @@ function paintPinch() {
     return;
   p.moved = true;
   const ratio = Math.abs(m.d - p.d) < 5 ? 1 : m.d / p.d;
-  let z = limit(p.z * ratio, 1, 5);
+  let z = limit(p.z * ratio, 1, MAX_ZOOM);
   if (z < 1.015) z = 1;
-  const x =
-    z === 1
-      ? 0.5
-      : limit((p.ax * z - (m.x - r.left) / r.width) / (z - 1), 0, 1);
-  const uy = p.ay * z - (m.y - r.top) / r.height;
-  const y = z === 1 ? 0.5 : limit(uy / (z - 1), 0, 1);
+  const extra = zoomAt(z, p.u, p.v, m.x, m.y, p.scroll);
   // Continue across sheets when a vertical pan reaches the edge of a page.
-  const extra = ratio === 1 ? (uy - y * (z - 1)) * r.height : 0;
-  scroller.scrollTop = p.scroll + extra;
-  page().view = [z, x, y];
-  applyView();
+  if (!front) scroller.scrollTop = p.scroll + (ratio === 1 ? extra : 0);
   sendView();
 }
 function endPinch(tap) {
@@ -285,10 +219,19 @@ function startContact(e) {
   stopMomentum();
   const touch = e.pointerType === "touch",
     pen = e.pointerType === "pen";
+  if (e.target.closest("#sheetHead, .sheetGrip, #textBox")) return;
   const leaf = e.target.closest(".leaf");
+  let woken = false;
+  // The first touch on the other surface makes it the working one.
+  const wake = () => {
+    if (e.target.closest("#sheetBody")) setFront(openNote);
+    else if (e.target.closest("#pageStill")) setFront(null);
+    else return;
+    woken = true;
+  };
   // The selection has its own handlers. A palm or a second finger may not drag it.
   if (
-    e.target.closest("#selection") &&
+    e.target.closest("#selection, #marks") &&
     (!touch ||
       (penID === null &&
         !fingers.size &&
@@ -303,6 +246,7 @@ function startContact(e) {
     }
     stopGestures();
     penID = e.pointerId;
+    wake();
   } else if (touch) {
     if (
       penID !== null ||
@@ -324,6 +268,7 @@ function startContact(e) {
       return;
     }
     if (turning && e.target.closest("#board")) return;
+    if (!fingers.size) wake();
     fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (fingers.size === 2) {
       suppress(e);
@@ -331,7 +276,7 @@ function startContact(e) {
       startPinch();
       return;
     }
-  }
+  } else if (pointer === null) wake();
   if (!touch && e.target.closest("#board") && solidContact(e)) return;
   if (pointer !== null || swipe) {
     suppress(e);
@@ -355,13 +300,14 @@ function startContact(e) {
     };
     return;
   }
-  if (leaf) {
+  if (leaf || woken) {
     suppress(e);
     clearTimeout(scrollQuiet);
     cancelAnimationFrame(scrollFrame);
     scrollFrame = 0;
     scrolling = false;
-    selectInPlace(Number(leaf.dataset.index));
+    if (!woken) selectInPlace(Number(leaf.dataset.index));
+    if (tapMark(e)) return;
     if (!page().model && !moving) board.onpointerdown(e);
   }
 }
@@ -383,19 +329,18 @@ function moveContact(e) {
     dt = Math.max(6, now - swipe.last),
     d = swipe.y - e.clientY,
     dx = swipe.x - e.clientX;
-  const [z, x, y] = page().view || [1, 0.5, 0.5];
+  const a = page(),
+    [x, y, w, h] = visible(a);
   let rest = d;
-  if (z > 1) {
-    const r = board.getBoundingClientRect(),
-      sx = r.width * (z - 1),
-      sy = r.height * (z - 1);
-    const ny = limit(y + d / sy, 0, 1);
-    page().view = [z, limit(x + dx / sx, 0, 1), ny];
-    rest -= (ny - y) * sy;
+  if (w < 1600 || h < (a.h || 900)) {
+    const unit = px(1);
+    setOrigin(a, x + dx * unit, y + d * unit);
+    rest -= (visible(a)[1] - y) / unit;
     applyView();
     sendView();
     swipe.pan = true;
   }
+  if (front) rest = 0;
   scroller.scrollTop += rest;
   swipe.v = limit(0.55 * swipe.v + (0.45 * rest) / dt, -3, 3);
   swipe.x = e.clientX;
@@ -438,9 +383,26 @@ function installContacts() {
   scroller.addEventListener(
     "wheel",
     (e) => {
-      if (!e.ctrlKey || watching() || e.target.closest("[data-solid]")) return;
+      if (watching() || e.target.closest("[data-solid]")) return;
+      if (e.ctrlKey) {
+        e.preventDefault();
+        setZoom(zoomNow() * Math.exp(-e.deltaY * 0.003), e.clientX, e.clientY);
+        return;
+      }
+      // The wheel moves an enlarged page or a long solution first, then the book.
+      if (!e.target.closest("#paper")) return;
+      const a = page(),
+        [x, y, w, h] = visible(a),
+        k = px(e.deltaMode ? 30 : 1);
+      if (w >= 1600 && h >= (a.h || 900)) return;
+      const [dx, dy] = e.shiftKey ? [e.deltaY, 0] : [e.deltaX, e.deltaY];
+      setOrigin(a, x + dx * k, y + dy * k);
+      const [X, Y] = visible(a);
+      if (!front && Math.hypot(X - x, Y - y) < 0.5) return;
       e.preventDefault();
-      setZoom((page().view?.[0] || 1) * Math.exp(-e.deltaY * 0.003));
+      applyView();
+      sendView();
+      scheduleSave();
     },
     { passive: false },
   );

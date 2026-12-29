@@ -12,7 +12,18 @@ from fastapi import Request, Response, WebSocket, WebSocketDisconnect, HTTPExcep
 from fastapi.responses import FileResponse
 
 FILES = Path(os.getenv("DATA_DIR") or Path(__file__).parent / "data") / "rooms"
-KINDS = {"image/jpeg": ".jpg", "image/png": ".png", "model/gltf-binary": ".glb"}
+KINDS = {
+    "image/jpeg": ".jpg",
+    "image/png": ".png",
+    "model/gltf-binary": ".glb",
+    "application/pdf": ".pdf",
+}
+MAGIC = {
+    "image/jpeg": b"\xff\xd8",
+    "image/png": b"\x89PNG\r\n\x1a\n",
+    "model/gltf-binary": b"glTF",
+    "application/pdf": b"%PDF",
+}
 MIMES = {v: k for k, v in KINDS.items()}
 
 
@@ -124,24 +135,14 @@ def register(app, find):
         if not room or not room.owns(request.headers.get("x-teacher", "")):
             raise HTTPException(403)
         mime = request.headers.get("content-type", "")
-        if not re.fullmatch("[a-f0-9]{32}", aid) or mime not in (
-            "image/jpeg",
-            "image/png",
-            "model/gltf-binary",
-        ):
+        if not re.fullmatch("[a-f0-9]{32}", aid) or mime not in KINDS:
             raise HTTPException(400)
         data = bytearray()
         async for block in request.stream():
             if len(data) + len(block) > 30 * 1024**2:
                 raise HTTPException(413)
             data.extend(block)
-        if not data.startswith(
-            b"glTF"
-            if mime.startswith("model")
-            else b"\x89PNG\r\n\x1a\n"
-            if mime == "image/png"
-            else b"\xff\xd8"
-        ):
+        if not data.startswith(MAGIC[mime]):
             raise HTTPException(400)
         if (
             aid not in room.assets

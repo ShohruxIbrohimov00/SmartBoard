@@ -32,6 +32,60 @@ async def cleanup(tids):
     return left
 
 
+async def expire(tid):
+    import accounts
+
+    await accounts.start()
+    await accounts.pool.execute(
+        "update users set paid_until = now() - interval '1 day' where telegram_id = $1",
+        tid,
+    )
+    await accounts.stop()
+
+
+def sharing(host, put):
+    """A page with a solution, seen through a students' link."""
+    who = person()
+    a, anyone = Device(host).login(tg, who), Device(host)
+    book = a.call("books", {"title": "Kitob"})["id"]
+    page, sheet, pid, picture, hidden = (name() for _ in range(5))
+    share = lambda d, on: d.call(f"books/{book}/share", {"on": on})
+    assert share(a, True) == 404  # Nothing is saved yet.
+    small = PNG[:2000]
+    for aid in (picture, hidden):
+        assert b"ok" in put(a, "files/" + aid, small, "image/png")
+    ink = [{"id": "x", "k": "img", "aid": picture, "p": [0, 0, 9, 9]}]
+    assert put(a, f"books/{book}/pages/{sheet}", packed(sheet=True, pid="x")) == 400
+    assert b"ok" in put(a, f"books/{book}/pages/{page}", packed(pid=name()))
+    body = packed(sheet=True, pid=pid, ink=ink)
+    assert b"ok" in put(a, f"books/{book}/pages/{sheet}", body)
+    done = a.call(
+        "books/" + book, dict(base=0, title="Kitob", pages=[page, sheet]), "PUT"
+    )
+    assert done == {"version": 1}
+    assert a.call("books")["books"][0]["pages"] == 1  # Solutions are not counted.
+    assert share(anyone, True) == 401
+    token = share(a, True)["share"]
+    assert share(a, True)["share"] == token
+    url = "shared/" + token
+    info = anyone.call(url)
+    assert info["pages"] == [page] and info["sheets"] == {pid: sheet}, info
+    got = json.loads(gzip.decompress(anyone.call(f"{url}/pages/{sheet}")))
+    assert got["ink"] == ink
+    assert anyone.call(f"{url}/files/{picture}") == small
+    # Files of the same teacher outside this notebook stay private.
+    assert anyone.call(f"{url}/files/{hidden}") == 404
+    assert anyone.call(f"{url}/pages/{name()}") == 404
+    asyncio.run(expire(who["id"]))
+    assert anyone.call(url) == anyone.call(f"{url}/pages/{page}") == 402
+    assert a.call("books/" + book)["version"] == 1  # The teacher still has it.
+    assert share(a, False) == {"share": None}
+    assert anyone.call(url) == 404
+    a.call("books/" + book, method="DELETE")
+    asyncio.run(cleanup([who["id"]]))
+    print("Solutions and students' links: ok")
+
+
 def main(host):
     tg_a, tg_b = person(), person()
     a, b = Device(host).login(tg, tg_a), Device(host).login(tg, tg_b)
@@ -58,7 +112,8 @@ def main(host):
     # An older copy cannot overwrite a newer one.
     assert commit(a, 0, [r1]) == 409
     got = a.call("books/" + book)
-    assert got == {"title": "Algebra", "version": 1, "pages": [r1, r2]}, got
+    want = {"title": "Algebra", "version": 1, "pages": [r1, r2], "share": None}
+    assert got == want, got
     page = a.call(f"books/{book}/pages/{r2}", method="GET", raw=None)
     assert json.loads(gzip.decompress(page))["pid"] == "2"
     assert a.call("files/" + aid) == PNG
@@ -79,6 +134,7 @@ def main(host):
     assert a.call(f"books/{book}/pages/{r2}") == 404
     assert asyncio.run(cleanup([tg_a["id"], tg_b["id"]])) == 0
     print("Space limit and removal of unused files: ok")
+    sharing(host, put)
 
 
 if __name__ == "__main__":

@@ -1,19 +1,23 @@
 "use strict";
 // Tools that work on finished strokes: eraser, lasso, laser, and pen sizes.
 // A committed stroke is never changed. Edits replace it by strokes with new ids.
-const SIZES = { pen: [2.5, 5, 9], marker: [16, 26, 42], erase: [10, 24, 60] };
+const SIZES = { pen: [2.5, 5, 9], marker: [16, 26, 42], erase: [10, 24, 60], text: [26, 40, 68] };
 const toolPrefs = {
   pen: 5,
   marker: 26,
   erase: 24,
+  text: 40,
   steady: true,
   whole: false,
 };
 const zoomNow = () => page().view?.[0] || 1;
 const round2 = (n) => Math.round(n * 100) / 100;
-const sizeKey = () => (["marker", "erase"].includes(tool) ? tool : "pen");
+const sizeKey = () => (["marker", "erase", "text"].includes(tool) ? tool : "pen");
 // Board units for a size that looks the same on screen at every zoom.
-const onScreen = (n) => Math.max(0.5, round2(n / zoomNow()));
+const onScreen = (n) => Math.max(0.5, round2(n / inkScale()));
+// A narrow solution window shows its paper smaller, so there the pen must be wider.
+const inkScale = () =>
+  zoomNow() * (front && sheetBox ? sheetBox.w / slotWidth : 1);
 function strokeWidth() {
   const w = toolPrefs[sizeKey()];
   return toolPrefs.steady ? onScreen(w) : w;
@@ -33,6 +37,8 @@ function outline(s) {
     u = p.at(-2),
     v = p.at(-1);
   switch (s.k) {
+    case "img":
+    case "text":
     case "rect":
       return [
         [x, y],
@@ -115,6 +121,12 @@ function touches(s, a, b, r) {
     if (segmentGap(pts[i - 1], pts[i], a, b) <= m) return true;
   return false;
 }
+// For text and pictures the inside counts, not only the border.
+function covers(s, [x, y]) {
+  if (s.k !== "img" && s.k !== "text") return false;
+  const [a, b, c, d] = strokeBox(s);
+  return x >= a && x <= c && y >= b && y <= d;
+}
 // The parts of a stroke outside an eraser of radius r moved from a to b.
 // Null means that the eraser missed.
 function cutStroke(s, a, b, r) {
@@ -185,9 +197,10 @@ function eraseTo(x, y) {
   draft.at = at;
   for (let i = ink.length - 1; i >= 0; i--) {
     const s = ink[i];
-    if (!near(s, from, at, r)) continue;
-    const parts = toolPrefs.whole
-      ? touches(s, from, at, r)
+    // Pictures are removed with the lasso, never by accident.
+    if (s.k === "img" || !near(s, from, at, r)) continue;
+    const parts = toolPrefs.whole || s.k === "text"
+      ? covers(s, at) || touches(s, from, at, r)
         ? []
         : null
       : cutStroke(s, from, at, r);
@@ -213,11 +226,6 @@ function eraseTo(x, y) {
 // Lasso
 let picked = null,
   clipboard = [];
-function svgNode(name, attrs) {
-  const n = document.createElementNS("http://www.w3.org/2000/svg", name);
-  for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
-  return n;
-}
 // Board units for a number of screen pixels.
 function px(n) {
   return (
@@ -276,7 +284,9 @@ function finishLoop(p) {
   let hits;
   if (Math.max(X - x, Y - y) < px(14)) {
     // A tap takes the topmost stroke under it.
-    const one = ink.findLast((s) => touches(s, loop[0], loop[0], px(10)));
+    const one = ink.findLast(
+      (s) => covers(s, loop[0]) || touches(s, loop[0], loop[0], px(10)),
+    );
     hits = one ? [one] : [];
   } else
     hits = ink.filter((s) => {
@@ -499,7 +509,7 @@ function laserStep(final = false) {
   }
   if (final || performance.now() - lastDraw > 65) {
     if (p.length > from) {
-      send({ t: "laser", n: pageNo, w, p: p.slice(Math.max(0, from - 2)) });
+      send({ t: "laser", n: surfaceName(), w, p: p.slice(Math.max(0, from - 2)) });
       from = p.length;
     }
     lastDraw = performance.now();
@@ -515,7 +525,7 @@ function savePrefs() {
 function sizeUI() {
   const key = sizeKey();
   // Keep the space, so the other buttons do not move under the hand.
-  $("#sizes").style.visibility = ["lasso", "laser"].includes(tool)
+  $("#sizes").style.visibility = ["lasso", "laser", "note"].includes(tool)
     ? "hidden"
     : "";
   [...$("#sizes").children].forEach((b, i) => {
@@ -538,6 +548,7 @@ function contextUI() {
   $("#eraseWhole").classList.toggle("active", toolPrefs.whole);
 }
 function toolChanged() {
+  commitText();
   unpick();
   sizeUI();
   contextUI();
@@ -546,7 +557,7 @@ function setupInk() {
   if (pupil) return;
   try {
     const saved = JSON.parse(localStorage.getItem("smartboard.tools")) || {};
-    for (const k of ["pen", "marker", "erase"])
+    for (const k of ["pen", "marker", "erase", "text"])
       if (saved[k] > 0 && saved[k] <= 80) toolPrefs[k] = saved[k];
     for (const k of ["steady", "whole"])
       if (typeof saved[k] === "boolean") toolPrefs[k] = saved[k];
@@ -603,7 +614,6 @@ function setupInk() {
               z: () => $(e.shiftKey ? "#redo" : "#undo").click(),
               y: () => $("#redo").click(),
               c: () => picked && copyPicked(),
-              v: pastePicked,
               d: () => picked && $("#twinInk").click(),
             }[key]
           : {

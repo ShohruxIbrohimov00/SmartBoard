@@ -18,15 +18,13 @@ let focusTimer,
   fingerInk = false;
 const neighbours = new Map();
 const watching = () => pupil || teacherPreview;
-const limit = (n, a, b) => Math.max(a, Math.min(b, n));
 
 function focusRange() {
-  if (pupil) return page().focus || [0, 1];
+  if (pupil) return parent().focus || [0, 1];
   if (teacherPreview) return previewFocus;
-  const s = slots[pageNo];
-  if (!s) return [0, 1];
-  const t = scroller.scrollTop - s.top;
-  const frac = (n) => Math.round(limit(n / s.height, 0, 1) * 10000) / 10000;
+  if (!pageBox) return [0, 1];
+  const t = scroller.scrollTop - pageBox.y;
+  const frac = (n) => Math.round(limit(n / pageBox.h, 0, 1) * 10000) / 10000;
   const a = frac(t),
     b = frac(t + scroller.clientHeight);
   return b > a ? [a, b] : [0, 1];
@@ -43,23 +41,6 @@ function rectStyle(node, top, height) {
   node.style.top = top + "px";
   node.style.height = height + "px";
 }
-function placeViewer() {
-  const [a, b] = focusRange();
-  const w = stage.clientWidth,
-    h = stage.clientHeight;
-  const ratio = 1600 / (page().h || 900);
-  const width = Math.min(w, (h * ratio) / Math.max(0.025, b - a));
-  const height = width / ratio;
-  const top =
-    height <= h
-      ? (h - height) / 2
-      : limit(h / 2 - ((a + b) * height) / 2, h - height, 0);
-  track.style.width = width + "px";
-  track.style.height = h + "px";
-  if (pupil && phoneScale > 1) transformPhone();
-  rectStyle($("#paper"), top, height);
-  scroller.scrollTop = 0;
-}
 function releaseLeaf(i) {
   const item = neighbours.get(i);
   if (!item) return;
@@ -71,55 +52,18 @@ function clearLeaves() {
   for (const i of neighbours.keys()) releaseLeaf(i);
 }
 function paintLeaf(i) {
-  const a = pages[i],
-    s = slots[i];
-  const leaf = el("div");
-  leaf.className = "leaf";
-  leaf.dataset.index = i;
-  leaf.setAttribute("aria-hidden", "true");
-  rectStyle(leaf, s.top, s.height);
-  const content = el("div");
-  content.className = "leafContent";
-  leaf.append(content);
-  const [z, x, y] = a.view || [1, 0.5, 0.5];
-  content.style.transform =
-    "translate(" +
-    -100 * (z - 1) * x +
-    "%," +
-    -100 * (z - 1) * y +
-    "%) scale(" +
-    z +
-    ")";
-  let url;
-  if (a.model) {
-    const label = el("span");
-    label.textContent = "3D · " + (a.name || "Model");
-    leaf.append(label);
-  } else if (assets.has(a.aid)) {
-    const img = el("img");
-    img.draggable = false;
-    img.alt = "";
-    img.decoding = "async";
-    img.src = url = URL.createObjectURL(assets.get(a.aid));
-    content.append(img);
-  }
-  const ns = "http://www.w3.org/2000/svg",
-    svg = document.createElementNS(ns, "svg");
-  svg.setAttribute("viewBox", "0 0 1600 " + (a.h || 900));
-  if (a.grid) {
-    const pattern = $("#grid").cloneNode(true);
-    pattern.id = "leaf-grid-" + i;
-    const bg = document.createElementNS(ns, "rect");
-    bg.setAttribute("fill", "url(#" + pattern.id + ")");
-    bg.setAttribute("width", "100%");
-    bg.setAttribute("height", "100%");
-    svg.append(pattern, bg);
-  }
-  drawSolids(a, svg);
-  for (const stroke of a.ink) shape(stroke, svg);
-  content.append(svg);
-  track.append(leaf);
-  neighbours.set(i, { node: leaf, url });
+  const s = slots[i];
+  const { node, url } = makeStill(
+    { ...pages[i], view: null },
+    (30 * 1600) / slotWidth,
+  );
+  node.classList.add("leaf");
+  node.dataset.index = i;
+  node.setAttribute("aria-hidden", "true");
+  rectStyle(node, s.top, s.height);
+  placeStill(node, { h: s.h });
+  track.append(node);
+  neighbours.set(i, { node, url });
 }
 function findSlot(y) {
   let low = 0,
@@ -159,7 +103,7 @@ function prepareStack() {
 function fit() {
   if (!stage || !stage.clientWidth || !stage.clientHeight) return;
   if (watching()) {
-    placeViewer();
+    applyView();
     return;
   }
   const w = scroller.clientWidth,
@@ -174,6 +118,7 @@ function fit() {
       Math.min(w - 12, Math.max(280, ((h - 8) * 16) / 9)),
     );
     let y = 5;
+    slotWidth = width;
     track.style.width = width + "px";
     clearLeaves();
     slots = pages.map((p, i) => {
@@ -193,19 +138,20 @@ function fit() {
   }
   const s = slots[pageNo];
   if (!s) return;
-  s.source = page();
-  rectStyle($("#paper"), s.top, s.height);
   if (scrollTarget !== null) {
     stopMomentum();
     scroller.scrollTop = s.top - Math.max(5, (h - s.height) / 2);
     scrollTarget = null;
   }
-
+  applyView();
   drawLeaves();
   setFingerUI();
   if (rebuild) {
     clearTimeout(focusTimer);
-    focusTimer = setTimeout(sendFocus, 100);
+    focusTimer = setTimeout(() => {
+      sendFocus();
+      if (online && !watching()) sendView(true);
+    }, 100);
   }
 }
 function syncScroll() {
@@ -222,10 +168,17 @@ function syncScroll() {
 }
 function selectInPlace(n) {
   if (n === pageNo || n < 0 || n >= pages.length || pointer !== null) return;
+  leavePage();
   pageNo = n;
   openHistory();
   scrollTarget = null;
   sync();
+}
+// Zoom belongs to the visit: a page is always whole when it comes into view.
+function leavePage() {
+  dropSheet();
+  commitText();
+  delete parent().view;
 }
 function handleScroll() {
   if (watching()) return;
@@ -235,6 +188,7 @@ function handleScroll() {
   scrollQuiet = setTimeout(() => {
     scrolling = false;
     syncScroll();
+    sharpen();
   }, 80);
 }
 let glide = 0,
@@ -272,7 +226,7 @@ function togglePreview() {
     if (!$("aside").hidden) panelOpen("");
     teacherPreview = true;
     document.body.classList.add("watch");
-    placeViewer();
+    applyView();
   } else {
     teacherPreview = false;
     document.body.classList.remove("watch");

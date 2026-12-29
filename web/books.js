@@ -11,6 +11,7 @@ function noCloud() {
 const blankBook = () =>
   pages.length === 1 &&
   !pages[0].aid &&
+  !pages[0].notes?.length &&
   !pages[0].ink.length &&
   !pages[0].solids?.length;
 const today = () => "Daftar " + new Date().toLocaleDateString("ru-RU");
@@ -40,12 +41,13 @@ function namePages() {
 // True when the server already has exactly these pages in this order.
 function bookClean() {
   namePages();
-  const order = Object.keys(cloud.revs);
+  const order = Object.keys(cloud.revs),
+    all = allPages();
   return (
     cloud.version > 0 &&
     !cloud.renamed &&
-    order.length === pages.length &&
-    pages.every(
+    order.length === all.length &&
+    all.every(
       (a, i) => order[i] === a.pid && cloud.revs[a.pid].sum === pageSum(a),
     )
   );
@@ -114,16 +116,17 @@ async function pushOnce(again = true) {
   const revs = {},
     put = { method: "PUT" };
   // The list may change while uploading. The next push picks that up.
-  for (const a of pages.slice()) {
-    if (a.aid && !target.files.includes(a.aid)) {
-      const body = assets.get(a.aid);
+  for (const a of allPages()) {
+    for (const id of fileIDs(a)) {
+      if (target.files.includes(id)) continue;
+      const body = assets.get(id);
       if (!body) throw Error("missing file");
-      await api("files/" + a.aid, null, {
+      await api("files/" + id, null, {
         ...put,
         body,
         headers: { "Content-Type": body.type },
       });
-      target.files.push(a.aid);
+      target.files.push(id);
     }
     const sum = pageSum(a);
     if (target.revs[a.pid]?.sum === sum) revs[a.pid] = target.revs[a.pid];
@@ -181,7 +184,7 @@ async function fetchBook(id, progress) {
   const info = await api("books/" + id);
   const known = {};
   if (cloud.book === id)
-    for (const a of pages) {
+    for (const a of allPages()) {
       const r = cloud.revs[a.pid];
       if (r && r.sum === pageSum(a)) known[r.rev] = a;
     }
@@ -195,11 +198,12 @@ async function fetchBook(id, progress) {
         rev = info.pages[i];
       const a = known[rev] || (await api("books/" + id + "/pages/" + rev));
       list[i] = a;
-      if (a.aid && !assets.has(a.aid) && !files.has(a.aid)) {
-        files.set(a.aid, null);
-        const r = await fetch("/api/files/" + a.aid);
+      for (const id of fileIDs(a)) {
+        if (assets.has(id) || files.has(id)) continue;
+        files.set(id, null);
+        const r = await fetch("/api/files/" + id);
         if (!r.ok) throw Error("file");
-        files.set(a.aid, await r.blob());
+        files.set(id, await r.blob());
       }
       progress?.(++done, info.pages.length);
     }
@@ -208,9 +212,11 @@ async function fetchBook(id, progress) {
   return { id, info, list, files };
 }
 function showBook({ id, info, list, files }) {
-  const pid = page().pid;
+  const pid = parent().pid;
+  dropSheet();
   for (const [k, blob] of files) if (blob) assets.set(k, blob);
-  pages = list;
+  pages = list.filter((a) => !a.sheet);
+  useSheets(list.filter((a) => a.sheet));
   forgetHistory();
   cloud = {
     ...noCloud(),
@@ -218,7 +224,7 @@ function showBook({ id, info, list, files }) {
     book: id,
     title: info.title,
     version: info.version,
-    files: [...new Set(list.map((a) => a.aid).filter(Boolean))],
+    files: [...new Set(list.flatMap(fileIDs))],
   };
   namePages();
   list.forEach((a, i) => {
@@ -233,7 +239,9 @@ function showBook({ id, info, list, files }) {
   save();
 }
 function startBlank() {
+  dropSheet();
   pages = [blank()];
+  useSheets([]);
   forgetHistory();
   cloud = { ...noCloud(), owner: account?.user?.id ?? null };
   changePage(0);
@@ -367,6 +375,7 @@ function setupBooks() {
   $("#myBooks").onclick = $("#profileBooks").onclick = openBooks;
   $("#closeBooks").onclick = () => $("#books").close();
   $("#anotherBook").onclick = newBook;
+  setupSharing();
   $("#renameBook").onclick = async () => {
     const title = prompt("Daftar nomi", cloud.title || today())?.trim();
     if (!title) return;
@@ -388,4 +397,58 @@ function setupBooks() {
       adoptAccount();
     }
   });
+}
+
+// A link for students. They read the notebook and open the solutions in it.
+async function shareBook(on) {
+  if (!account?.user) {
+    openAccount("O‘quvchilarga havola berish uchun Telegram orqali kiring.", () =>
+      shareBook(on),
+    );
+    return;
+  }
+  if (blankBook()) return toast("Avval daftarga biror narsa qo‘shing.");
+  $("#shareNote").textContent = "Saqlanmoqda…";
+  $("#shareRow").hidden = $("#unshare").hidden = true;
+  if (!$("#shareBook").open) $("#shareBook").showModal();
+  // Pages changed while uploading go with a second push.
+  if (on && !(await pushBook()) && !(await pushBook())) {
+    $("#shareNote").textContent =
+      "Daftar serverga saqlanmadi. Internet va obunani tekshiring.";
+    return;
+  }
+  try {
+    const { share } = await api("books/" + cloud.book + "/share", { on });
+    $("#shareRow").hidden = $("#unshare").hidden = !share;
+    if (share) $("#bookLink").value = location.origin + "/b/" + share;
+    $("#shareNote").textContent = share
+      ? "Havolani bilgan har kim daftarni ko‘radi, lekin o‘zgartira olmaydi. Keyingi o‘zgarishlar ham shu havolada chiqadi."
+      : "Havola o‘chirildi. Eski havola endi ochilmaydi.";
+  } catch (e) {
+    $("#shareNote").textContent =
+      e.code === 402
+        ? "Havola berish uchun obuna kerak."
+        : "Bajarilmadi. Internetni tekshiring.";
+  }
+}
+function setupSharing() {
+  $("#menuShare").onclick = $("#giveBook").onclick = () => {
+    $("#menu").close();
+    $("#books").close();
+    commitText();
+    shareBook(true);
+  };
+  $("#unshare").onclick = () => {
+    if (confirm("Havola o‘chirilsinmi? O‘quvchilar daftarni ocholmay qoladi."))
+      shareBook(false);
+  };
+  $("#copyBook").onclick = async () => {
+    try {
+      await navigator.clipboard.writeText($("#bookLink").value);
+      toast("Havola nusxalandi");
+    } catch {
+      $("#bookLink").select();
+    }
+  };
+  $("#closeShare").onclick = () => $("#shareBook").close();
 }

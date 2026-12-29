@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="uz">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="robots" content="noindex" />
+    <title>SmartBoard · Daftar</title>
+    <link rel="icon" href="/web/icons/192.png" />
+    <link rel="stylesheet" href="/web/reader.css" />
+  </head>
+  <body>
+    <header>
+      <b id="title">SmartBoard</b><span id="teacher"></span>
+      <label
+        ><input id="jump" type="number" min="1" inputmode="numeric" aria-label="Bet" />
+        / <span id="total"></span
+      ></label>
+    </header>
+    <p id="note" role="status">Yuklanmoqda…</p>
+    <main id="book"></main>
+    <section id="solution" hidden aria-labelledby="solutionTitle">
+      <div id="bar">
+        <b id="solutionTitle"></b>
+        <button id="big" title="Katta qilish" aria-label="Katta qilish">⤢</button>
+        <button id="shut" title="Yopish" aria-label="Yopish">✕</button>
+      </div>
+      <div id="answer"></div>
+    </section>
+    <script src="/web/draw.js"></script>
+    <script src="/web/sharp.js"></script>
+    <script src="/web/spacemath.js"></script>
+    <script src="/web/reader.js"></script>
+  </body>
+</html>

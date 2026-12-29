@@ -21,6 +21,19 @@ Ustoz yozadi va gapiradi. O‘quvchilar havoladan kirib tinglashadi, savol yozis
 - **↶ va ↷** har bir bet uchun alohida ishlaydi, boshqa betga o‘tib qaytsangiz ham saqlanadi. Sahifa yangilansa tarix tozalanadi.
 - Klaviatura: Ctrl+Z, Ctrl+Y, Ctrl+C, Ctrl+V, Ctrl+D, Delete, Esc.
 
+## Kitobdan misol yechish
+
+1. PDF kitobni qo‘shing, paneldan metka asbobini tanlab, misol raqami yoniga bosing.
+2. Yechim oynasi ochiladi. Uni sarlavhasidan suring, o‘ng, pastki chetidan yoki burchagidan o‘lchamini o‘zgartiring. Barcha asboblar ichida ham ishlaydi. Pastga yozgan sari varaq uzayadi.
+3. Oyna ochiq turganda kitobning o‘ziga ham yozsa bo‘ladi: qaysi biriga tegsangiz, o‘sha faol bo‘ladi.
+4. Yopilganda faqat metka qoladi. Bosilsa yechim yana ochiladi, surilsa metka ko‘chadi.
+
+Har yechim alohida saqlanadi va yuklanadi. PDF eksportiga yechimlar kirmaydi.
+
+**O‘quvchilarga havola** (⋯ menyusi): `/b/...` manzili daftarni faqat o‘qish uchun ochadi, metka bosilsa yechim chiqadi. Havolani bilgan har kim ko‘radi. U ustoz obunasi faol paytda ishlaydi va istalgan vaqtda o‘chiriladi. PostgreSQL va Telegram kirishi kerak.
+
+**Boshqa asboblar:** rasm ochiq betga qo‘yiladi (paneldagi tugma yoki Ctrl+V) va lasso bilan suriladi. «T» matn yozadi. Varaq turi ⋯ menyusida. Bet 8 martagacha kattalashadi, PDF matni aslidan qayta chiziladi. Skaner qilingan kitobda tiniqlik skanerga bog‘liq. Bu versiyadan oldin qo‘shilgan PDF’ni tiniqlashishi uchun qayta qo‘shing.
+
 ## Internet uzilsa
 
 Ochiq doskada yozishni davom ettiring. Yozuvlar va hujjatlar shu brauzerning IndexedDB xotirasida saqlanadi. HTTPS yoki localhost manzilida ilova birinchi muvaffaqiyatli yuklanganda ustoz oynasining fayllari Service Worker orqali keshlanadi. Brauzer keshni tozalasa yoki maxfiy rejimda bo‘lsangiz, oflayn qayta ochish ishlamasligi mumkin. Aloqa tiklanganda jonli xona faol bo‘lsa, joriy sahifa o‘quvchilarga qayta jo‘natiladi. Uzilish paytidagi ovoz va kamera yozib olinmaydi. HTML demo internetdan mustaqil ishlaydi. Jonli dars uchun serverli versiyani ishga tushiring.

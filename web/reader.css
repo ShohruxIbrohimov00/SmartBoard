@@ -1,0 +1,144 @@
+* {
+  box-sizing: border-box;
+}
+[hidden] {
+  display: none !important;
+}
+body {
+  margin: 0;
+  background: #e9eef8;
+  color: #182c50;
+  font-family: system-ui, "Segoe UI", Roboto, Arial, sans-serif;
+}
+header {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 14px;
+  background: white;
+  border-bottom: 1px solid #dce2ec;
+}
+header b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#teacher {
+  flex: 1;
+  color: #526484;
+  font-size: 14px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#jump {
+  width: 62px;
+  font: inherit;
+  padding: 5px;
+  border: 1px solid #cbd7f5;
+  border-radius: 8px;
+  text-align: right;
+}
+#note {
+  text-align: center;
+  padding: 24px;
+  color: #526484;
+}
+#book {
+  max-width: 1100px;
+  margin: auto;
+  padding: 10px 6px 40vh;
+}
+.page {
+  position: relative;
+  background: white;
+  margin-bottom: 12px;
+  border-radius: 6px;
+  overflow: hidden;
+  box-shadow: 0 2px 10px #26396d13;
+}
+.page > img,
+.page > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+[data-note] {
+  cursor: pointer;
+}
+[data-solid] {
+  cursor: grab;
+  touch-action: none;
+}
+#solution {
+  position: fixed;
+  z-index: 3;
+  right: 18px;
+  bottom: 18px;
+  width: min(560px, 48vw);
+  height: 58vh;
+  min-width: 280px;
+  min-height: 180px;
+  max-width: 100vw;
+  max-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  background: white;
+  border: 2px solid #3159e9;
+  border-radius: 14px;
+  overflow: hidden;
+  box-shadow: 0 14px 34px #14285a45;
+  resize: both;
+}
+#bar {
+  display: flex;
+  align-items: center;
+  background: #3159e9;
+  color: white;
+  padding: 3px 4px 3px 14px;
+  cursor: move;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+#bar b {
+  flex: 1;
+}
+#bar button {
+  border: 0;
+  background: none;
+  color: white;
+  font-size: 20px;
+  width: 42px;
+  height: 38px;
+  cursor: pointer;
+}
+#answer {
+  flex: 1;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+#answer .page {
+  margin: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+#solution.big {
+  inset: 0 !important;
+  width: 100vw !important;
+  height: 100dvh !important;
+  border-radius: 0;
+}
+@media (max-width: 720px) {
+  #solution {
+    inset: auto 0 0 0;
+    width: 100vw;
+    height: 56dvh;
+    border-radius: 14px 14px 0 0;
+    resize: none;
+  }
+}

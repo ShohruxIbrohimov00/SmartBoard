@@ -1,5 +1,5 @@
 // Only the teacher application shell. No live requests, room URLs or documents.
-const version = "smartboard-shell-09a";
+const version = "smartboard-shell-10a";
 const files = [
   "/",
   "/web/board.css",
@@ -19,6 +19,10 @@ const files = [
     "account",
     "books",
     "ink",
+    "draw",
+    "sharp",
+    "objects",
+    "notes",
   ].map((s) => "/web/" + s + ".js"),
   ...["model.mjs", "pdf.min.mjs", "pdf.worker.min.mjs", "pdf-lib.min.js"].map(
     (s) => "/web/vendor/" + s,

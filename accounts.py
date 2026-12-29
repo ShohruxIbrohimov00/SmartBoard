@@ -84,6 +84,14 @@ MIGRATIONS = [
         primary key (owner, aid)
     );
     """,
+    # Pages with several files, solution sheets, and links for students.
+    """
+    alter table pages add aids text[] not null default '{}',
+        add pid text, add sheet boolean not null default false;
+    update pages set aids = array[aid] where aid is not null;
+    alter table pages drop column aid;
+    alter table books add share text unique;
+    """,
 ]
 
 

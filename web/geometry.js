@@ -1,23 +1,5 @@
 "use strict";
 // Solids are editable page objects. Only their parameters cross the wire.
-const solidNames = new Map([
-  ["cube", "Kub"],
-  ["box", "To‘g‘ri burchakli parallelepiped"],
-  ["skew", "Qiya parallelepiped"],
-  ["prism-3", "Uchburchakli prizma"],
-  ["pyramid-4", "To‘rtburchakli piramida"],
-  ["frustum-4", "Kesik piramida (4)"],
-  ["cylinder", "Silindr"],
-  ["cone", "Konus"],
-  ["cutcone", "Kesik konus"],
-  ["sphere", "Shar"],
-  ["hemisphere", "Yarim shar"],
-  ["ellipsoid", "Ellipsoid"],
-  ["tetra", "Tetraedr"],
-  ["octa", "Oktaedr"],
-  ["dodeca", "Dodekaedr"],
-  ["icosa", "Ikosaedr"],
-]);
 const solidGroups = {
   Asosiy: [
     "cube",
@@ -59,7 +41,6 @@ let solidSelected = -1,
   lastPoseTime = 0,
   cubeTimer,
   wheelTimer;
-const solidSwatches = ["#5499fc", "#2bbd9e", "#9f7bf5", "#fca443", "#f67a80"];
 function solidDefault(kind, color = 0) {
   return { kind, color, rx: 0.39, ry: -0.56, hidden: true };
 }
@@ -85,22 +66,6 @@ function openGallery(group = "Asosiy") {
     gallery.append(b);
   });
   gallery.scrollTop = 0;
-}
-function placeSolid(s, g) {
-  g.setAttribute(
-    "transform",
-    "translate(" + s.x + " " + s.y + ") scale(" + s.size / 200 + ")",
-  );
-  g.innerHTML = SpaceMath.graphic(s);
-}
-function drawSolids(a, target) {
-  if (target.id === "solidLayer") target.replaceChildren();
-  (a.solids || []).forEach((s, i) => {
-    const g = document.createElementNS("http://www.w3.org/2000/svg", "g");
-    g.dataset.solid = i;
-    if (solidNames.has(s.kind)) placeSolid(s, g);
-    target.append(g);
-  });
 }
 function paintSolid(i) {
   const s = page().solids?.[i],
@@ -222,7 +187,7 @@ function insertSolid(kind, color, sketch = null) {
   if (sketch) {
     sendChanges(before);
     toast("Kub tanildi. Eskizga qaytish uchun ↶ ni bosing.");
-  } else send({ t: "solids", n: pageNo, solids: a.solids });
+  } else send({ t: "solids", n: surfaceName(), solids: a.solids });
   refreshButtons();
   scheduleSave();
 }
@@ -236,12 +201,12 @@ function sendSolid(final = false) {
   ) {
     lastPoseTime = now;
     // Drop intermediate frames on congested connections. Always finish at full precision.
-    if (final) send({ t: "solid", i: solidSelected, n: pageNo, s });
+    if (final) send({ t: "solid", i: solidSelected, n: surfaceName(), s });
     else
       send({
         t: "motion",
         i: solidSelected,
-        n: pageNo,
+        n: surfaceName(),
         p: [s.x, s.y, s.size, s.rx, s.ry].map((v) => +v.toFixed(4)),
       });
   }
@@ -302,7 +267,7 @@ function solidContact(e) {
     }
     return false;
   }
-  if (!solidDrag && (e.shiftKey || (["erase", "lasso", "laser"].includes(tool) && solidSelected < 0)))
+  if (!solidDrag && (e.shiftKey || (["erase", "lasso", "laser", "note", "text"].includes(tool) && solidSelected < 0)))
     return false;
   e.preventDefault();
   e.stopPropagation();
@@ -417,7 +382,7 @@ function setupSolids() {
     remember();
     page().solids.splice(i, 1);
     drawSolids(page(), $("#solidLayer"));
-    send({ t: "solids", n: pageNo, solids: page().solids });
+    send({ t: "solids", n: surfaceName(), solids: page().solids });
     scheduleSave();
     refreshButtons();
   };

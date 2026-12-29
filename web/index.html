@@ -77,45 +77,70 @@
                     xmlns="http://www.w3.org/2000/svg"
                     aria-label="Jonli doska"
                   >
-                    <defs>
-                      <pattern
-                        id="grid"
-                        width="40"
-                        height="40"
-                        patternUnits="userSpaceOnUse"
-                      >
-                        <path
-                          d="M40 0H0V40"
-                          fill="none"
-                          stroke="#ced9ec"
-                          stroke-width="1.5"
-                        />
-                      </pattern>
-                    </defs>
                     <rect width="1600" height="900" fill="white" />
-                    <rect
-                      id="gridBg"
-                      width="1600"
-                      height="900"
-                      fill="url(#grid)"
-                    />
+                    <g id="gridBg"></g>
                     <image
                       id="picture"
                       width="1600"
                       height="900"
                       preserveAspectRatio="xMidYMid meet"
                     />
+                    <image id="sharp" preserveAspectRatio="none" />
                     <g id="solidLayer"></g>
                     <g id="strokes"></g>
+                    <g id="marks"></g>
                     <g id="laserLayer"></g>
                     <g id="temp"></g>
                     <g id="selection"></g>
                   </svg>
                   <canvas id="wetInk" hidden aria-hidden="true"></canvas>
+                  <textarea
+                    id="textBox"
+                    hidden
+                    spellcheck="false"
+                    placeholder="Matn yozing"
+                    aria-label="Matn"
+                  ></textarea>
                   <div id="hint">
                     Qalam bilan yozing yoki PDF, rasm va 3D model qo‘shing
                   </div>
                 </div>
+                <div id="sheetHead" hidden>
+                  <b id="sheetTitle"></b>
+                  <span class="sp"></span>
+                  <button
+                    id="sheetName"
+                    class="master"
+                    title="Misol raqamini o‘zgartirish"
+                    aria-label="Misol raqamini o‘zgartirish"
+                    data-i="pen"
+                  ></button>
+                  <button
+                    id="sheetDelete"
+                    class="master"
+                    title="Metka va yechimni o‘chirish"
+                    aria-label="Metka va yechimni o‘chirish"
+                    data-i="trash"
+                  ></button>
+                  <button
+                    id="sheetFull"
+                    class="master"
+                    title="Katta qilish"
+                    aria-label="Katta qilish"
+                    data-i="full"
+                  ></button>
+                  <button
+                    id="sheetClose"
+                    class="master"
+                    title="Yopish. Yechim saqlanadi"
+                    aria-label="Yopish"
+                    data-i="close"
+                  ></button>
+                </div>
+                <div id="sheetBody" hidden></div>
+                <div id="gripRight" class="sheetGrip" hidden></div>
+                <div id="gripBottom" class="sheetGrip" hidden></div>
+                <div id="gripCorner" class="sheetGrip" hidden></div>
               </div>
             </div>
             <div id="camAnchor"></div>
@@ -160,7 +185,7 @@
             <button
               id="addImage"
               data-i="import"
-              title="PDF, rasm yoki 3D model qo‘shish"
+              title="Rasmni betga qo‘yish, PDF yoki 3D model qo‘shish"
               aria-label="Hujjat qo‘shish"
             ></button>
             <input
@@ -334,6 +359,18 @@
       <video muted playsinline autoplay id="localCamera"></video
       ><canvas id="remoteCamera" hidden></canvas><span id="camMsg"></span>
     </div>
+    <dialog id="shareBook">
+      <div class="row">
+        <strong>O‘quvchilarga havola</strong><span class="sp"></span
+        ><button id="closeShare" data-i="close" aria-label="Yopish"></button>
+      </div>
+      <p id="shareNote" role="status"></p>
+      <div id="shareRow" class="row">
+        <input id="bookLink" readonly aria-label="Daftar havolasi" />
+        <button id="copyBook" class="blue">Nusxalash</button>
+      </div>
+      <button id="unshare" class="danger">Havolani o‘chirish</button>
+    </dialog>
     <dialog id="solidsDialog">
       <div class="row">
         <div>
@@ -548,7 +585,16 @@
         ><input id="steady" type="checkbox" checked /> Bet kattalashganda qalam
         ekranda bir xil qalinlikda qolsin</label
       >
-      <label><input id="gridOn" type="checkbox" checked /> Katakli fon</label>
+      <label
+        >Varaq turi
+        <select id="paperKind">
+          <option value="grid">Katakli</option>
+          <option value="lines">Chiziqli</option>
+          <option value="dots">Nuqtali</option>
+          <option value="axes">Koordinata tekisligi</option>
+          <option value="plain">Oq</option>
+        </select></label
+      >
       <label
         ><input id="smart" type="checkbox" checked /> Qalamni ushlab turganda
         shaklni tekislash</label
@@ -557,6 +603,7 @@
         <i data-i="stylus"></i>Stilus va kaft himoyasi
       </button>
       <button id="myBooks" hidden>Daftarlarim</button>
+      <button id="menuShare" hidden>O‘quvchilarga havola</button>
       <button id="print">Daftarni PDF saqlash</button>
       <button id="clear">Sahifani tozalash</button>
       <button id="newBoard" class="danger">Yangi daftar ochish</button>
@@ -601,6 +648,7 @@
       <div id="bookList"></div>
       <p id="bookSpace"></p>
       <button id="anotherBook" class="blue">Yangi daftar</button>
+      <button id="giveBook">O‘quvchilarga havola</button>
       <button id="renameBook">Ochiq daftar nomini o‘zgartirish</button>
     </dialog>
     <dialog id="share">
@@ -644,6 +692,8 @@
     </dialog>
     <div id="toast" hidden role="status"></div>
     <div id="notes"></div>
+    <script src="/web/draw.js"></script>
+    <script src="/web/sharp.js"></script>
     <script src="/web/audio.js"></script>
     <script src="/web/snap.js"></script>
     <script src="/web/notebook.js"></script>
@@ -653,6 +703,8 @@
     <script src="/web/geometry.js"></script>
     <script src="/web/tablet.js"></script>
     <script src="/web/ink.js"></script>
+    <script src="/web/objects.js"></script>
+    <script src="/web/notes.js"></script>
     <script src="/web/books.js"></script>
     <script src="/web/account.js"></script>
     <script src="/web/board.js"></script>

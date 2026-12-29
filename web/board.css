@@ -1182,7 +1182,7 @@ select {
   padding: 5px;
   background: #f1f4f8;
 }
-:is(.audience, .watch) .leaf,
+:is(.audience, .watch) .leaf:not(#pageStill),
 .watch aside {
   display: none !important;
 }
@@ -1831,4 +1831,132 @@ body:not(.watch, .student) #solidLayer .editing {
   to {
     opacity: 0;
   }
+}
+
+/* Solution sheets */
+#sheetHead,
+#sheetBody,
+.sheetGrip {
+  position: absolute;
+}
+#track > [hidden] {
+  display: none;
+}
+#sheetHead {
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 4px 0 14px;
+  background: #3159e9;
+  color: white;
+  border-radius: 12px 12px 0 0;
+  box-shadow: 0 0 0 2px #3159e9;
+  cursor: move;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  overflow: hidden;
+  white-space: nowrap;
+}
+#sheetHead button {
+  color: white;
+  background: none;
+  min-width: 36px;
+  padding: 6px;
+}
+#sheetHead button:hover {
+  background: #ffffff2b;
+}
+#sheetBody {
+  z-index: 3;
+  background: white;
+  box-shadow:
+    0 0 0 2px #3159e9,
+    0 14px 34px #14285a45;
+  overflow: hidden;
+}
+#paper.onSheet {
+  z-index: 4;
+  border-radius: 0;
+  outline: none;
+  box-shadow: none;
+}
+.sheetGrip {
+  z-index: 5;
+  touch-action: none;
+}
+#gripRight {
+  cursor: ew-resize;
+}
+#gripBottom {
+  cursor: ns-resize;
+}
+#gripCorner {
+  z-index: 6;
+  cursor: nwse-resize;
+  border-radius: 50%;
+  background: #3159e9;
+  border: 3px solid white;
+  box-shadow: 0 2px 8px #14285a55;
+  transform: scale(0.7);
+}
+.still {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: white;
+}
+.still.leaf {
+  inset: auto;
+}
+.still svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.still .leafContent {
+  position: absolute;
+  inset: auto;
+  pointer-events: none;
+}
+.still .leafContent img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+#model {
+  inset: auto;
+}
+#marks [data-note] {
+  cursor: pointer;
+}
+#textBox {
+  position: absolute;
+  z-index: 3;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  outline: 2px dashed #3159e9;
+  outline-offset: 4px;
+  background: #ffffffb8;
+  font-family: system-ui, "Segoe UI", Roboto, Arial, sans-serif;
+  line-height: 1.25;
+  white-space: pre;
+  resize: none;
+  overflow: hidden;
+  border-radius: 0;
+}
+:is(.watch, .student) #sheetHead {
+  cursor: default;
+}
+:is(.watch, .student) #sheetHead .master {
+  display: none;
+}
+#shareBook input {
+  flex: 1;
+  min-width: 0;
 }

@@ -1,7 +1,4 @@
 "use strict";
-const $ = (s) => document.querySelector(s),
-  el = (tag) => document.createElement(tag);
-const pupil = location.pathname.startsWith("/s/");
 document.body.classList.toggle("student", pupil);
 const icons = {
   stylus: "M4 15L16 3a2.8 2.8 0 0 1 4 4L8 19l-6 2zM14 5l4 4M4 15l4 4M13 21h9",
@@ -25,6 +22,9 @@ const icons = {
   more: "M5 12h.1m6.9 0h.1m6.9 0h.1",
   pen: "M3 21l5-1L21 7l-4-4L4 16zM14 6l4 4",
   marker: "M18 2l4 4-11 12-6-5zM6 15l-3 4h6l1-2M3 22h15",
+  text: "M4 7V4h16v3M12 4v16M8 20h8",
+  note: "M12 22C5 14 4 12 4 9a8 8 0 0 1 16 0c0 3-1 5-8 13zM12 6v6M9 9h6",
+  share: "M12 3v12M8 7l4-4 4 4M5 12v9h14v-9",
   lasso: "M8 17C-1 14 2 3 12 3s13 10 4 13c-4 1.500-9 .5-9 3 0 2 3 2 3 4",
   laser: "M3 21l9-9M14 10h.1M14 3v3M21 10h-3M19 5l-2 2M9 5l2 2M19 15l-2-2",
   erase: "M4 17l-2-2L14 3l8 8-10 10H8zM7 10l8 8m-4 3h11",
@@ -89,6 +89,8 @@ for (const [id, label] of Object.entries({
   erase: "O‘chirg‘ich",
   lasso: "Belgilash: yozuvni surish, kattalashtirish, nusxalash",
   laser: "Lazer ko‘rsatkich",
+  text: "Matn yozish",
+  note: "Yechim varag‘i: misol yoniga metka qo‘yish",
   line: "Kesma",
   rect: "To‘rtburchak",
   tri: "Uchburchak",
@@ -123,7 +125,7 @@ function useColor(c) {
   color = c;
   if (!toolsReady) return;
   if (picked) changePicked((s) => ({ ...s, c }));
-  else if (["erase", "lasso", "laser"].includes(tool)) $("#tool-pen").click();
+  else if (["erase", "lasso", "laser", "note"].includes(tool)) $("#tool-pen").click();
 }
 {
   const b = el("label"),
@@ -157,7 +159,8 @@ let saveTimer,
   pointer = null,
   from = 0,
   draft = null;
-const page = () => pages[pageNo];
+// The surface in work: a page of the notebook or the solution sheet over it.
+const page = () => (front ? sheets.get(front) : pages[pageNo]);
 if (!pupil) {
   try {
     room = JSON.parse(sessionStorage.getItem("smartboard.live"));
@@ -203,48 +206,6 @@ function send(data) {
   ws.send(JSON.stringify(data));
   return true;
 }
-function shape(s, target) {
-  if (variablePen(s)) return pressureShape(s, target);
-  const p = s.p,
-    [x, y] = p,
-    u = p.at(-2),
-    v = p.at(-1);
-  const node = document.createElementNS(
-    "http://www.w3.org/2000/svg",
-    s.k === "circle" ? "circle" : "path",
-  );
-  const attrs = {
-    stroke: s.c,
-    fill: "none",
-    "stroke-width": s.w,
-    "stroke-linecap": "round",
-    "stroke-linejoin": "round",
-  };
-  switch (s.k) {
-    case "circle":
-      Object.assign(attrs, {
-        cx: (x + u) / 2,
-        cy: (y + v) / 2,
-        r: Math.min(Math.abs(u - x), Math.abs(v - y)) / 2,
-      });
-      break;
-    case "rect":
-      attrs.d = "M" + x + " " + y + "H" + u + "V" + v + "H" + x + "Z";
-      break;
-    case "tri":
-      attrs.d = "M" + (x + u) / 2 + " " + y + "L" + x + " " + v + "H" + u + "Z";
-      break;
-    case "line":
-      attrs.d = "M" + x + " " + y + "L" + u + " " + v;
-      break;
-    default:
-      attrs.d = "M" + p.join(" ") + (p.length === 2 ? "l.1 0" : "");
-      if (s.k === "marker") attrs.opacity = 0.32;
-  }
-  for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
-  target.append(node);
-  return node;
-}
 function refreshButtons() {
   $("#undo").disabled = !undo.length;
   $("#redo").disabled = !redo.length;
@@ -252,6 +213,8 @@ function refreshButtons() {
   $("#next").disabled = pageNo === pages.length - 1;
   $("#hint").hidden = !!(
     page().aid ||
+    page().sheet ||
+    page().grid === "axes" ||
     page().solids?.length ||
     page().ink.length ||
     draft ||
@@ -268,10 +231,10 @@ function render(n = pageNo, total = pages.length) {
   prepareStack();
   showMedia(a);
   drawSolids(a, $("#solidLayer"));
-  $("#gridBg").style.display = a.grid ? "" : "none";
-  $("#gridOn").checked = a.grid;
+  $("#paperKind").value = a.grid === true ? "grid" : a.grid || "plain";
   for (const s of a.ink) shape(s, $("#strokes"));
   $("#counter").textContent = n + 1 + " / " + total;
+  redrawMarks();
   refreshButtons();
 }
 const strokeID = () => assetID().slice(0, 10);
@@ -282,7 +245,7 @@ function nameStrokes(ink) {
 // Server refuses pages over 6,000,000 characters. Leave room for the envelope.
 const PAGE_LIMIT = 5900000;
 let fullWarned = 0,
-  clipped = null; // This page is only partly on the server.
+  clipped = null; // The surface that is only partly on the server.
 function warnFull() {
   if (Date.now() - fullWarned < 8000) return;
   fullWarned = Date.now();
@@ -290,17 +253,24 @@ function warnFull() {
     "Bet to‘ldi. Yangi yozuvlar o‘quvchilarga ko‘rinmaydi. Yangi varaq oching.",
   );
 }
-function publish() {
+// Sends what the teacher works on. `all` also sends the page under a solution.
+function publish(all) {
   if (!online || ws?.readyState !== 1) return;
+  if (!front || all) publishSurface(parent(), pageNo);
+  if (!openNote) return;
+  publishSurface(sheets.get(openNote), openNote);
+  if (!front) send({ t: "front", on: false });
+}
+function publishSurface(a, n) {
   const m = {
-    t: "page",
-    ...page(),
-    n: pageNo,
+    ...a,
+    t: a.sheet ? "sheet" : "page",
+    n,
     total: pages.length,
     focus: focusRange(),
   };
   nameStrokes(m.ink);
-  clipped = null;
+  if (clipped === n) clipped = null;
   let raw = JSON.stringify(m);
   if (raw.length > PAGE_LIMIT) {
     // Send what fits. Everything stays in the teacher's own notebook.
@@ -312,11 +282,11 @@ function publish() {
       n++;
     }
     raw = JSON.stringify({ ...m, ink: m.ink.slice(0, n) });
-    clipped = page().ink;
+    clipped = n;
     warnFull();
   }
   ws.send(raw);
-  uploadAsset(page());
+  uploadFiles(a);
 }
 // Send what differs from an earlier state instead of the whole page.
 function sendChanges(before) {
@@ -327,7 +297,7 @@ function sendChanges(before) {
   const others = Object.keys({ ...before, ...now }).filter(
     (k) => !known.includes(k),
   );
-  if (clipped || !others.every(same)) return publish();
+  if (clipped === surfaceName() || !others.every(same)) return publish();
   nameStrokes(now.ink);
   const was = new Set(before.ink.map((s) => s.id)),
     is = new Set(now.ink.map((s) => s.id));
@@ -346,14 +316,12 @@ function sendChanges(before) {
   )
     return publish();
   if (del.length || add.length) {
-    const raw = JSON.stringify({ t: "edit", n: pageNo, del, add });
+    const raw = JSON.stringify({ t: "edit", n: surfaceName(), del, add });
     if (raw.length > PAGE_LIMIT) return publish();
     ws.send(raw);
   }
   if ((before.solids?.length || now.solids?.length) && !same("solids"))
-    send({ t: "solids", n: pageNo, solids: now.solids || [] });
-  if (!same("view"))
-    send({ t: "view", aid: now.aid, view: now.view || [1, 0.5, 0.5] });
+    send({ t: "solids", n: surfaceName(), solids: now.solids || [] });
 }
 function applyEdit({ del, add }) {
   const ink = page().ink,
@@ -395,16 +363,27 @@ function remember() {
 }
 function changePage(n) {
   if (pupil || n < 0 || n >= pages.length) return;
+  if (pages[pageNo]) leavePage();
   scrollTarget = n;
   pageNo = n;
   openHistory();
   sync();
 }
+// Undo is about content. It does not move the view, the window or the marks.
+function restoreState(old) {
+  const now = page(),
+    a = { ...old };
+  for (const k of ["view", "focus", "notes", "box", "h"])
+    if (k in now) a[k] = now[k];
+    else delete a[k];
+  setPage(a);
+}
 $("#undo").onclick = () => {
+  commitText();
   if (undo.length) {
     const before = snapshot();
     redo.push(before);
-    pages[pageNo] = undo.pop();
+    restoreState(undo.pop());
     syncFrom(before);
   }
 };
@@ -412,20 +391,21 @@ $("#redo").onclick = () => {
   if (redo.length) {
     const before = snapshot();
     undo.push(before);
-    pages[pageNo] = redo.pop();
+    restoreState(redo.pop());
     syncFrom(before);
   }
 };
 $("#prev").onclick = () => changePage(pageNo - 1);
 $("#next").onclick = () => changePage(pageNo + 1);
 $("#plus").onclick = () => {
-  pages.push({ ...blank(), grid: page().grid });
+  pages.push({ ...blank(), grid: parent().grid });
   changePage(pages.length - 1);
 };
 $("#more").onclick = () => $("#menu").showModal();
-$("#gridOn").onchange = (e) => {
+$("#paperKind").onchange = (e) => {
+  const v = e.target.value;
   remember();
-  page().grid = e.target.checked;
+  page().grid = v === "grid" || (v !== "plain" && v);
   sync();
 };
 $("#clear").onclick = () => {
@@ -452,7 +432,8 @@ function addPoint(e, inverse = board.getScreenCTM().inverse()) {
   }
   const a = draft.p;
   if (a.length && a.at(-2) === x && a.at(-1) === y) return;
-  if (!["pen", "marker", "lasso", "laser"].includes(draft.k) && a.length > 2) a.length = 2;
+  if (!["pen", "marker", "lasso", "laser"].includes(draft.k) && a.length > 2)
+    a.length = 2;
   if (a.length < 30000) {
     a.push(x, y);
     if (draft.q) {
@@ -479,7 +460,7 @@ function hold() {
   clearTimeout(snapTimer);
   snapTimer = setTimeout(() => {
     if (!draft) return;
-    snapped = snapInk(draft, 50 / zoomNow());
+    snapped = snapInk(draft, 50 / inkScale());
     if (!snapped) return;
     delete snapped.q;
     delete snapped.gain;
@@ -490,7 +471,7 @@ function hold() {
   }, 450);
 }
 function paint() {
-  if (!draft || draft.k === "erase") return;
+  if (!draft || ["erase", "note", "text"].includes(draft.k)) return;
   if (draft.k === "lasso") return drawLoop(draft.p);
   if (draft.k === "laser") return laserStep();
   hold();
@@ -529,6 +510,7 @@ if (!pupil) {
     )
       return;
     if (moving || turning || solidDrag) return;
+    commitText();
     pointer = e.pointerId;
     board.setPointerCapture(pointer);
     draft = {
@@ -582,6 +564,12 @@ if (!pupil) {
           return;
         }
         if (s.k === "laser") return;
+        if (s.k === "note" || s.k === "text") {
+          refreshButtons();
+          if (e.type === "pointerup")
+            (s.k === "note" ? addNote : openText)(...s.p.slice(-2));
+          return;
+        }
         if (s.k === "lasso") {
           if (e.type === "pointerup") finishLoop(s.p);
           return;
@@ -590,7 +578,8 @@ if (!pupil) {
         s.id = strokeID();
         page().ink.push(s);
         shape(s, $("#strokes"));
-        send({ t: "stroke", s });
+        send({ t: "stroke", n: surfaceName(), s });
+        growSheet();
         queueCube();
         scheduleSave();
         refreshButtons();
@@ -609,6 +598,8 @@ toolsReady = true;
 setupTablet();
 setupSolids();
 setupStack();
+setupObjects();
+setupWindow();
 setupNotebook();
 setupCamera();
 render();
@@ -795,13 +786,16 @@ $("#audio").onclick = async () => {
 function handle(m) {
   switch (m.t) {
     case "focus":
-      if (pupil && m.n === page().n) {
-        page().focus = m.focus;
+      if (pupil && m.n === parent().n) {
+        parent().focus = m.focus;
         fit();
       }
       break;
     case "asset":
-      if (page().aid === m.aid && !assets.has(m.aid)) showMedia(page());
+      if (assets.has(m.aid)) break;
+      if (page().aid === m.aid) showMedia(page());
+      else if (document.querySelector('image[data-aid="' + m.aid + '"]'))
+        loadPicture(m.aid);
       break;
     case "motion":
       if (page().n === m.n && page().solids?.[m.i]) {
@@ -824,21 +818,51 @@ function handle(m) {
       }
       break;
     case "pose":
-      page().pose = m.pose;
+      parent().pose = m.pose;
       applyPose();
       break;
     case "view":
-      page().view = m.view;
+      if (m.n === undefined || m.n === page().n) page().view = m.view;
+      else if (m.n === parent().n) parent().view = m.view;
       applyView();
       break;
+    case "notes":
+      if (m.n !== parent().n) break;
+      parent().notes = m.notes;
+      drawStill();
+      redrawMarks();
+      break;
+    case "box": {
+      const s = sheets.get(m.n);
+      if (!s) break;
+      Object.assign(s, { box: m.box, h: m.h, view: m.view });
+      applyView();
+      break;
+    }
+    case "sheet":
+      if (openNote !== m.n) resetPhone();
+      sheets = new Map([[m.n, m]]);
+      openNote = front = m.n;
+      showSurfaces();
+      break;
+    case "front":
+      front = m.on ? openNote : null;
+      showSurfaces();
+      break;
+    case "shut":
+      openNote = front = null;
+      sheets.clear();
+      resetPhone();
+      showSurfaces();
+      break;
     case "full":
-      clipped = page().ink;
+      clipped = surfaceName();
       warnFull();
       if (m.resync) publish();
       break;
     case "ready":
       online = true;
-      publish();
+      publish(true);
       send({ t: "mic", on: !!mic });
       announceCamera();
       started = room.start;
@@ -860,10 +884,12 @@ function handle(m) {
       chatState();
       break;
     case "page":
-      if (m.n !== page().n || m.aid !== page().aid) resetPhone();
+      if (m.n !== parent().n || m.aid !== parent().aid) resetPhone();
       pages = [m];
       pageNo = 0;
-      render(m.n, m.total);
+      sheets.clear();
+      openNote = front = null;
+      showSurfaces();
       break;
     case "cancelInk":
       preview = null;

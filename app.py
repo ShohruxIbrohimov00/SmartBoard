@@ -193,6 +193,18 @@ async def asset_links():
     ]
 
 
+@app.get("/b/{token}")
+async def shared_book():
+    return FileResponse(
+        web / "reader.html",
+        headers={
+            "Cache-Control": "no-store",
+            "Referrer-Policy": "no-referrer",
+            "X-Robots-Tag": "noindex",
+        },
+    )
+
+
 @app.get("/")
 @app.get("/s/{rid}")
 async def index():
@@ -246,10 +258,12 @@ class Room:
         self.key = key  # SHA-256 of the teacher's key
         self.host = None
         self.viewers = set()
-        self.board = None
+        self.board = None  # The page of the notebook.
+        self.sheet = None  # The solution sheet open over it, if any.
+        self.front = False  # True while the teacher works on the sheet.
         self.assets = {}
         self.cam = {"on": False}
-        self.size = 0
+        self.sizes = {}  # Characters of the page and of the sheet, by "n".
         self.mic = False
         self.last = time.monotonic()
         self.timer = None
@@ -261,25 +275,43 @@ class Room:
     def owns(self, key):
         return secrets.compare_digest(accounts.digest(str(key)), self.key)
 
-    def edit(self, m, raw):
+    def surface(self, m):
+        """What a message is about. Without a name it is what the teacher works on."""
+        n = m.get("n")
+        if n is None:
+            return self.sheet if self.sheet and self.front else self.board
+        for a in (self.sheet, self.board):
+            if a and a.get("n") == n:
+                return a
+
+    def show(self, peer):
+        """The whole current picture for somebody who has just joined."""
+        if self.board:
+            peer.send(encode(self.board))
+        if self.sheet:
+            peer.send(encode(self.sheet))
+            if not self.front:
+                peer.send('{"t":"front","on":false}')
+
+    def edit(self, a, m, raw):
         """Remove strokes by id, then insert others at their final positions."""
-        ink = self.board["ink"]
+        ink = a["ink"]
         gone = set(m.get("del", []))
         added = m.get("add", [])
-        if not all(isinstance(a["i"], int) and isinstance(a["s"], dict) for a in added):
+        if not all(isinstance(o["i"], int) and isinstance(o["s"], dict) for o in added):
             raise ValueError()
         kept = [s for s in ink if s.get("id") not in gone]
-        size = self.size + sum(len(encode(a["s"])) for a in added)
+        size = self.sizes[a["n"]] + sum(len(encode(o["s"])) for o in added)
         if len(kept) != len(ink):
             size -= sum(len(encode(s)) for s in ink if s.get("id") in gone)
         if size > PAGE_LIMIT or len(kept) + len(added) > 20000:
             # The teacher's page answers with as much of the page as fits.
             self.host.send('{"t":"full","resync":true}')
             return
-        for a in added:
-            kept.insert(max(0, a["i"]), a["s"])
-        self.board["ink"] = kept
-        self.size = size
+        for o in added:
+            kept.insert(max(0, o["i"]), o["s"])
+        a["ink"] = kept
+        self.sizes[a["n"]] = size
         self.cast(raw)
 
     def cast(self, msg, lossy=False):
@@ -335,24 +367,45 @@ class Room:
 
     def apply(self, m, raw):
         kind = m["t"]
+        a = self.surface(m)
         if kind == "edit":
-            if self.board and m.get("n") == self.board.get("n"):
-                self.edit(m, raw)
+            if a:
+                self.edit(a, m, raw)
             return
-        if kind == "focus" and self.board:
-            if m.get("n") == self.board.get("n"):
-                self.board["focus"] = m["focus"]
+        if kind == "focus":
+            if a:
+                a["focus"] = m["focus"]
                 self.cast(raw)
             return
-        if kind in ("solids", "solid", "motion") and self.board:
-            if m.get("n") != self.board.get("n"):
+        if kind == "notes":
+            if not isinstance(m["notes"], list) or len(m["notes"]) > 300:
+                raise ValueError()
+            if a:
+                a["notes"] = m["notes"]
+                self.cast(raw)
+            return
+        if kind == "box":
+            if a and a is self.sheet:
+                a.update(box=m["box"], h=m["h"], view=m["view"])
+                self.cast(raw)
+            return
+        if kind == "front":
+            self.front = bool(m["on"] and self.sheet)
+            self.cast(raw)
+            return
+        if kind == "shut":
+            self.sheet, self.front = None, False
+            self.cast(raw)
+            return
+        if kind in ("solids", "solid", "motion"):
+            if not a:
                 return
             if kind == "solids":
                 if not isinstance(m["solids"], list) or len(m["solids"]) > 100:
                     raise ValueError()
-                self.board["solids"] = m["solids"]
+                a["solids"] = m["solids"]
             else:
-                objs = self.board.get("solids", [])
+                objs = a.get("solids", [])
                 if not isinstance(m["i"], int) or not 0 <= m["i"] < len(objs):
                     return
                 if kind == "motion":
@@ -372,9 +425,9 @@ class Room:
             self.cam = m["cam"]
             self.cast(self.state())
             return
-        if kind in ("pose", "view") and self.board:
-            if self.board.get("aid") == m.get("aid"):
-                self.board[kind] = m[kind]
+        if kind in ("pose", "view"):
+            if a and a.get("aid") == m.get("aid"):
+                a[kind] = m[kind]
                 self.cast(raw)
             return
         if kind == "chat":
@@ -398,7 +451,7 @@ class Room:
                     v.send('{"t":"lower"}')
             self.counts()
             return
-        if kind == "page":
+        if kind in ("page", "sheet"):
             if m.get("image") and not str(m["image"]).startswith(
                 "data:image/jpeg;base64,"
             ):
@@ -410,8 +463,18 @@ class Room:
                 or len(m.get("solids", [])) > 100
             ):
                 raise ValueError()
-            self.board = m
-            self.size = len(raw)
+            if kind == "page":
+                self.board, self.sheet, self.front = m, None, False
+                self.sizes = {m.get("n"): len(raw)}
+                m.setdefault("n", None)
+            else:
+                if not self.board or not isinstance(m["n"], str):
+                    raise ValueError()
+                self.sheet, self.front = m, True
+                self.sizes = {
+                    self.board["n"]: self.sizes[self.board["n"]],
+                    m["n"]: len(raw),
+                }
         elif kind == "mic":
             self.mic = bool(m["on"])
             self.cast(self.state())
@@ -420,14 +483,14 @@ class Room:
             for v in self.viewers:
                 v.slow = False
             self.counts()
-        elif kind == "stroke" and self.board:
-            if self.size + len(raw) > PAGE_LIMIT:
+        elif kind == "stroke" and a:
+            if self.sizes[a["n"]] + len(raw) > PAGE_LIMIT:
                 # Keep the lesson alive. Clear the live preview of the refused stroke.
                 self.cast('{"t":"cancelInk"}')
                 self.host.send('{"t":"full"}')
                 return
-            self.board["ink"].append(m["s"])
-            self.size += len(raw)
+            a["ink"].append(m["s"])
+            self.sizes[a["n"]] += len(raw)
         elif kind == "cancelInk":
             self.cast(raw)
             return
@@ -533,8 +596,7 @@ async def live(ws: WebSocket, rid: str):
             peer.name = str(auth.get("name", "")).strip()[:32] or "Mehmon"
             room.viewers.add(peer)
             peer.send(room.state())
-            if room.board:
-                peer.send(encode(room.board))
+            room.show(peer)
         peer.send(
             encode(
                 dict(

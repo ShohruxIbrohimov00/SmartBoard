@@ -23,7 +23,7 @@ async function loadAccount() {
   }
   $("#accountButton").hidden = !account?.accounts;
   $("#accountButton span").textContent = account?.user?.name || "Kirish";
-  $("#myBooks").hidden = !account?.user;
+  $("#myBooks").hidden = $("#menuShare").hidden = !account?.user;
 }
 function accountUI(note = "") {
   const user = account?.user;

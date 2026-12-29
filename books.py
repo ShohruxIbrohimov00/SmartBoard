@@ -4,14 +4,14 @@ Pages are immutable: a changed page is uploaded under a new name, and only the c
 makes it part of the notebook. An interrupted or outdated upload changes nothing.
 """
 
-import asyncio, json, logging, os, re, zlib
+import asyncio, json, logging, os, re, secrets, zlib
 from pathlib import Path
 
 from fastapi import HTTPException, Request, Response
 from fastapi.responses import FileResponse
 
 import accounts
-from channels import KINDS
+from channels import KINDS, MAGIC
 
 log = logging.getLogger("smartboard")
 FILES = Path(os.getenv("DATA_DIR") or Path(__file__).parent / "data") / "books"
@@ -23,30 +23,32 @@ MAX_FILE = 30 * 1024**2
 MAX_PACKED = 4 * 1024**2
 MAX_PLAIN = 24 * 1024**2
 NAME = re.compile("[a-f0-9]{32}")
-MAGIC = {
-    "image/jpeg": b"\xff\xd8",
-    "image/png": b"\x89PNG\r\n\x1a\n",
-    "model/gltf-binary": b"glTF",
-}
+TOKEN = re.compile("[A-Za-z0-9_-]{22}")
 
 
 def file_path(uid, aid, mime):
     return FILES / str(uid) / (aid + KINDS[mime])
 
 
-def page_asset(packed):
-    """Checks one gzipped page. Returns the name of the file it shows, if any."""
+def page_facts(packed):
+    """Checks one gzipped page. Returns the files it shows, its id and its kind."""
     d = zlib.decompressobj(31)
     plain = d.decompress(packed, MAX_PLAIN)
     if not d.eof or d.unused_data:
         raise ValueError()
     page = json.loads(plain)
-    aid = page.get("aid")
-    if not isinstance(page.get("ink"), list) or not (
-        aid is None or NAME.fullmatch(aid)
+    if not isinstance(page.get("ink"), list):
+        raise ValueError()
+    aids = {page.get("aid"), page.get("pdf")}
+    aids.update(s.get("aid") for s in page["ink"] if s.get("k") == "img")
+    aids.discard(None)
+    # Only solution sheets are looked up by their own id.
+    pid = page.get("pid") if page.get("sheet") is True else None
+    if not all(NAME.fullmatch(v) for v in aids) or not (
+        pid is None or NAME.fullmatch(pid)
     ):
         raise ValueError()
-    return aid
+    return sorted(aids), pid, pid is not None
 
 
 async def teacher(request, write=False):
@@ -95,7 +97,7 @@ async def collect_garbage():
     rows = await db.fetch(
         """delete from files f where created_at < now() - interval '1 day'
            and not exists (select 1 from pages p join books b on b.id = p.book
-                           where b.owner = f.owner and p.aid = f.aid)
+                           where b.owner = f.owner and f.aid = any(p.aids))
            returning owner, aid, mime"""
     )
     for r in rows:
@@ -111,8 +113,11 @@ def register(app):
         uid = await teacher(request)
         response.headers["Cache-Control"] = "no-store"
         rows = await accounts.pool.fetch(
-            """select id, title, version, cardinality(pages) as pages, updated_at
-               from books where owner = $1 and version > 0
+            """select id, title, version, updated_at, share is not null as shared,
+                      cardinality(pages) - (select count(*) from pages p
+                          where p.book = b.id and p.sheet
+                          and p.rev = any(b.pages)) as pages
+               from books b where owner = $1 and version > 0
                order by updated_at desc""",
             uid,
         )
@@ -147,7 +152,7 @@ def register(app):
         uid = await teacher(request)
         response.headers["Cache-Control"] = "no-store"
         row = await accounts.pool.fetchrow(
-            """select title, version, pages from books
+            """select title, version, pages, share from books
                where id = $1 and owner = $2 and version > 0""",
             book,
             uid,
@@ -182,8 +187,9 @@ def register(app):
                 raise HTTPException(409)
             ready = await c.fetchval(
                 """select count(*) from pages p where book = $1 and rev = any($2)
-                   and (aid is null or exists (select 1 from files f
-                        where f.owner = $3 and f.aid = p.aid))""",
+                   and not exists (select 1 from unnest(p.aids) x
+                       where not exists (select 1 from files f
+                           where f.owner = $3 and f.aid = x))""",
                 book,
                 pages,
                 uid,
@@ -217,18 +223,21 @@ def register(app):
         packed = await accounts.read(request, MAX_PACKED)
         uid = await teacher(request, write=True)
         try:
-            aid = await asyncio.to_thread(page_asset, packed)
+            aids, pid, sheet = await asyncio.to_thread(page_facts, packed)
         except (ValueError, zlib.error, AttributeError, TypeError, RecursionError):
             raise HTTPException(400)
         if await used(uid) + len(packed) > QUOTA:
             raise HTTPException(413, "quota")
         done = await accounts.pool.execute(
-            """insert into pages (book, rev, aid, data)
-               select id, $2, $3, $4 from books where id = $1 and owner = $5
+            """insert into pages (book, rev, aids, pid, sheet, data)
+               select id, $2, $3, $4, $5, $6 from books
+               where id = $1 and owner = $7
                on conflict do nothing""",
             book,
             rev,
-            aid,
+            aids,
+            pid,
+            sheet,
             packed,
             uid,
         )
@@ -302,6 +311,104 @@ def register(app):
             media_type=mime,
             headers={
                 "Cache-Control": "no-store",
+                "X-Content-Type-Options": "nosniff",
+            },
+        )
+
+    @app.post("/api/books/{book}/share")
+    async def share(book: str, request: Request):
+        """Turns the students' link on or off. A new link never equals an old one."""
+        named(book)
+        m = await accounts.body(request)
+        on = m.get("on") is True
+        uid = await teacher(request, write=on)
+        row = await accounts.pool.fetchrow(
+            """update books set share = case when $3 then coalesce(share, $4) end
+               where id = $1 and owner = $2 and version > 0 returning share""",
+            book,
+            uid,
+            on,
+            secrets.token_urlsafe(16),
+        )
+        if not row:
+            raise HTTPException(404)
+        return dict(share=row["share"])
+
+    async def shared(token):
+        """The notebook behind a students' link. It works while the teacher subscribes."""
+        if not accounts.pool or not TOKEN.fullmatch(token):
+            raise HTTPException(404)
+        row = await accounts.pool.fetchrow(
+            """select b.id, b.owner, b.title, b.pages, u.name,
+                      u.paid_until > now() as active
+               from books b join users u on u.id = b.owner where b.share = $1""",
+            token,
+        )
+        if not row:
+            raise HTTPException(404)
+        if not row["active"]:
+            raise HTTPException(402)
+        return row
+
+    @app.get("/api/shared/{token}")
+    async def shared_info(token: str, response: Response):
+        b = await shared(token)
+        response.headers["Cache-Control"] = "no-store"
+        rows = await accounts.pool.fetch(
+            "select rev, pid, sheet from pages where book = $1 and rev = any($2)",
+            b["id"],
+            b["pages"],
+        )
+        found = {r["rev"]: r for r in rows}
+        return dict(
+            title=b["title"],
+            teacher=b["name"],
+            pages=[r for r in b["pages"] if not found[r]["sheet"]],
+            sheets={r["pid"]: r["rev"] for r in rows if r["sheet"]},
+        )
+
+    @app.get("/api/shared/{token}/pages/{rev}")
+    async def shared_page(token: str, rev: str):
+        named(rev)
+        b = await shared(token)
+        if rev not in b["pages"]:
+            raise HTTPException(404)
+        data = await accounts.pool.fetchval(
+            "select data from pages where book = $1 and rev = $2", b["id"], rev
+        )
+        if data is None:
+            raise HTTPException(404)
+        # A page never changes under the same name.
+        return Response(
+            data,
+            media_type="application/json",
+            headers={
+                "Content-Encoding": "gzip",
+                "Cache-Control": "private, max-age=3600",
+            },
+        )
+
+    @app.get("/api/shared/{token}/files/{aid}")
+    async def shared_file(token: str, aid: str):
+        named(aid)
+        b = await shared(token)
+        mime = await accounts.pool.fetchval(
+            """select mime from files f where owner = $1 and aid = $2
+               and exists (select 1 from pages p where p.book = $3
+                   and p.rev = any($4) and $2 = any(p.aids))""",
+            b["owner"],
+            aid,
+            b["id"],
+            b["pages"],
+        )
+        path = mime and file_path(b["owner"], aid, mime)
+        if not path or not path.is_file():
+            raise HTTPException(404)
+        return FileResponse(
+            path,
+            media_type=mime,
+            headers={
+                "Cache-Control": "private, max-age=3600",
                 "X-Content-Type-Options": "nosniff",
             },
         )
