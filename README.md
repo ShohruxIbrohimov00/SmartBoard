@@ -1,0 +1,107 @@
+# SmartBoard 0.5
+
+Ustoz yozadi va gapiradi. O‘quvchilar havoladan kirib tinglashadi, savol yozishadi va qo‘l ko‘tarishadi. Doska va ovoz shu server orqali tarqaladi. Ustoz ixtiyoriy ravishda kamera yoqadi. SmartBoard ekran tasvirini olmaydi va videoni arxivga yozmaydi.
+
+## Planshetda yozish
+
+- Pastdagi **Stilus** tugmasini bosing. **Faqat stilus** dastlab yoqilgan. Barmoq siyoh qoldirmaydi. Sichqoncha kompyuterda ishlayveradi. **Barmoq ham** rejimi oddiy sensorli qalam bilan yozishga yordam beradi. Bunday qalamni brauzer barmoq sifatida ko‘rishi mumkin.
+- **Odatiy** himoyada bitta barmoq varaqlarni suradi. **Kuchli** himoyada bir barmoq oddiy varaqni surmaydi. Kaftni qo‘yib yozadiganlar uchun shu rejimni tavsiya qilamiz. Ikkala rejimda ham stilus sahifaga tegsa, barmoq bilan harakat to‘xtaydi. Sozlamalar qurilmada eslab qolinadi. Brauzer katta tegish maydonini uzatsa, kaftga o‘xshash tegishlar qo‘shimcha ravishda filtrlanadi.
+- Sahifani ikki barmoq bilan kerakli joydan 1–5 marta kattalashtiring, suring yoki kichraytiring. Foiz tugmasi asl o‘lchamga qaytaradi. Xohlasangiz ikki barmoq bilan qisqa tegib oxirgi amalni bekor qilishni yoqing. 3D jism ustidan boshlangan harakat o‘sha jismni boshqaradi. Varaqni kattalashtirishni jism tashqarisidan boshlang.
+- Sinov maydonida yozing. Stilus bosimi brauzer uzatgan ma’lumotga bog‘liq. Qiymat doim 50% bo‘lsa, qurilma yoki brauzer bosimni bermayotgan bo‘lishi mumkin. Chiziq qalinligiga ta’sirini beshta darajadan biriga sozlang. Bosim erkin qalamda ishlaydi. Marker va avtomatik tekislangan shakllar bir xil qalinlikda qoladi.
+- Doskada 1–2 soniya uzluksiz chizing, keyin **Stilus** oynasini oching. Oxirgi uzun chiziq paytida sekundiga nechta kadrda qalam izi yangilangani chiqadi. Natija ekran, brauzer, stilus va yuklamaga bog‘liq. 60 va 120 kadr/s maqsadlari har bir qurilmada kafolatlanmaydi.
+- Harakat vaqtida vaqtinchalik Canvas qatlamiga faqat yangi nuqtalar chiziladi. Stilus ko‘tarilganda SVG vektor saqlanadi. Bosim qiymatlari ham o‘quvchi tomonga boradi va chiziq shakli PDF eksportida saqlanadi.
+
+## Internet uzilsa
+
+Ochiq doskada yozishni davom ettiring. Yozuvlar va hujjatlar shu brauzerning IndexedDB xotirasida saqlanadi. HTTPS yoki localhost manzilida ilova birinchi muvaffaqiyatli yuklanganda ustoz oynasining fayllari Service Worker orqali keshlanadi. Brauzer keshni tozalasa yoki maxfiy rejimda bo‘lsangiz, oflayn qayta ochish ishlamasligi mumkin. Aloqa tiklanganda jonli xona faol bo‘lsa, joriy sahifa o‘quvchilarga qayta jo‘natiladi. Uzilish paytidagi ovoz va kamera yozib olinmaydi. HTML demo internetdan mustaqil ishlaydi. Jonli dars uchun serverli versiyani ishga tushiring.
+
+## 3D geometriya
+
+1. Yuqori paneldan **3D** ni bosing. Oltita bo‘limda jami 34 xil jism bor. Kub, ikki turdagi parallelepiped, 3, 4, 5, 6, 8, 10 va 12 burchakli prizma, piramida hamda kesik piramida, silindr, konus, kesik konus, shar, yarim shar, ellipsoid va muntazam ko‘pyoqlarni tanlash mumkin. Asosiy bo‘lim ko‘p ishlatiladiganlarini bir joyda ko‘rsatadi.
+2. Jism varaqda paydo bo‘ladi. Uni bir barmoq, stilus yoki sichqoncha bilan burang. Ikki barmoq, +/− yoki tanlangan jism ustidagi sichqoncha g‘ildiragi bilan o‘lchamini o‘zgartiring. **Surish** bilan joyini o‘zgartirib, **Burish** bilan aylantiring. ▶ avtomatik aylantiradi. Punktir belgisi yashirin qirralarni, rangli doira jism rangini boshqaradi. Aylanma strelka dastlabki burchakni qaytaradi.
+3. **Tayyor** tugmasi tahrirlashni tugatadi. Jismga qayta tegib uni tanlang. Bir varaqqa bir nechta jism qo‘shish mumkin. Doskadagi yozuvlar jism bilan birga aylanmaydi. Jism ustidan sichqoncha bilan chizishni boshlash uchun Shift tugmasini tuting. PDFga joriy ko‘rinish vektor chizma sifatida kiradi.
+4. **Kubni avtomatik tanish** uchun ikkita taxminan teng kvadratni bir-biridan biroz yuqoriga va yon tomonga siljitib chizing. To‘rtta mos uchni ulang. Qalamni ko‘tarib, taxminan 0,6 soniya kuting. Oddiy namunani **3D → Qanday chiziladi?** orqali ko‘ring. Bu tajriba funksiyasi faqat kubni aniqlaydi. 12 qirrali eskiz yoki 9 ko‘rinadigan qirrali tasvir kerak. Uchlari juda uzoq tushsa yoki nisbatlar farqlansa tanimasligi mumkin. Xato tanisa ↶ tugmasini bosing. 3D menyusidagi belgi bilan tanishni o‘chirish mumkin.
+5. Three.js jism va uning burilishini hisoblaydi. Brauzer ko‘rinadigan yuzalarni va qirralarni SVGda chizadi. Shu sababli ichki 34 jism uchun WebGL talab qilinmaydi. Ustoz harakatlantirganida tarmoqdan holat koordinatalari o‘tadi. Aloqa sekinlashsa oraliq holatlar tashlab ketilishi mumkin. Harakat oxirida jismning to‘liq parametrlari jo‘natiladi. O‘quvchi sahifasida tahrirlash paneli yo‘q.
+
+## Tik daftar va telefon ekrani
+
+- PDF ochilgach barcha varaqlar bir-birining tagida turadi. Barmoq bilan tepaga yoki pastga suring, kompyuterda g‘ildirak yoki trekpaddan foydalaning. Tez o‘tish uchun strelkalar va «Daftar» saqlangan. Har bir varaqning yozuvlari o‘sha varaqqa birikadi.
+- Ustozdagi ko‘z belgisi o‘quvchi ko‘rinishini ochadi. Qaytish uchun ekranga teging yoki Esc bosing. Ustozning yuqori va pastki panellari, bet raqamlari, chat bildirishnomalari va ishtirokchilar ro‘yxati tinglovchining dars ekranida ko‘rinmaydi.
+- Telefon faol betga ergashadi. Ustoz bir necha betdan tez o‘tsa, aylantirish to‘xtagach markazdagi bet uzatiladi. Varaq ekranga sig‘sa u to‘liq ko‘rinadi. Sig‘masa ustoz ko‘rayotgan qismga moslanadi. Tik telefonda alohida kamera varaq ostida, yon holatda o‘ngda turadi.
+- O‘quvchi doskaga ikki marta tegib tasvirni o‘zida ikki karra kattalashtiradi. Kattalashtirilgan tasvirni surish mumkin. Yana ikki marta tegsa asl holatga qaytadi. Yangi bet ochilganda telefon kattalashtirishi tiklanadi.
+- Savol uchun doskani 0,6 soniya bosib turing. Chatdan chiqish uchun uning tashqarisiga teging. Chat ochiq bo‘lsa, `/hand` qo‘l ko‘taradi, `/slow` sekinroq tushuntirishni so‘raydi. Takroriy buyruq so‘rovni bekor qiladi.
+
+## Bir kompyuterda sinash
+
+Python 3.12 va yangilangan Chrome yoki Edge bilan sinang. Birinchi o‘rnatishda internet kerak. Windows PowerShell orqali arxivdan ochilgan SmartBoard papkasida bajaring.
+
+```powershell
+py -3.12 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe app.py
+```
+
+Ubuntu uchun quyidagi buyruqlarni ishlating.
+
+```bash
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python app.py
+```
+
+1. Ustoz oynasida http://127.0.0.1:8020 ni oching. Ustozning boshqa darsi shu brauzerda ochiq turmasin.
+2. **Jonli dars** tugmasini bosib, o‘quvchi havolasini boshqa oynada oching. Ism yozing. Bu manzil faqat shu kompyuterda ishlaydi.
+3. Ustoz mikrofonini yoqing. Aks-sado chiqmasligi uchun quloqchin taqing. O‘quvchilar mikrofon va kamera ruxsatini bermaydi.
+4. Bir chiziqda shakl chizib, uchida yarim soniya ushlab turing. Taxminiy tekislashni menyudan o‘chirish mumkin. Aniq shakllar uchun alohida tugmalar bor. O‘chirg‘ich tushgan chiziqni butunlay olib tashlaydi.
+5. Fayl qo‘shish tugmasi bitta yoki bir nechta faylni ochadi. Uch nuqtali menyudan stilus, katak va qalam qalinligini sozlang. **Daftar → PDF saqlash** orqali barcha betlarni bitta faylga oling.
+6. Ishtirokchilar ro‘yxatida qo‘l ko‘targanlar tepaga chiqadi. Ustoz «Sekinroq»ni bossa hisoblagich tozalanadi. Chat umumiy. Ustoz chatni yopishi va xabarlarni o‘chirishi mumkin. «Tugatish» barchani chiqaradi.
+
+## Haqiqiy planshet va telefonlar
+
+Boshqa qurilmalar uchun domen, HTTPS va WebSocket proksisi kerak. Ustoz kodini BOARD_PIN muhit o‘zgaruvchisida belgilang. Bu kod faqat yangi xona ochishni cheklaydi. O‘quvchi havolasini olgan har kim istalgan ism bilan kira oladi. Haqiqiy pullik kurs uchun foydalanuvchi hisobi, obuna, darsga kirish huquqi va serverdagi doimiy saqlashni alohida joriy qilish kerak.
+
+Bitta serverda app.py ni bitta jarayon sifatida ishlating. Caddy orqali namunaviy sozlama quyida. Manzilni o‘z domeningizga almashtiring.
+
+```text
+doska.example.com {
+    reverse_proxy 127.0.0.1:8020
+}
+```
+
+Ustoz ham domen orqali kirishi kerak. Proxy asl Host sarlavhasini saqlashi zarur. Tashqi darsdan avval mobil internetda ovozni tekshiring. Chrome yoki Edge tavsiya etiladi. iPad/Safari sinovdan o‘tmagan. Ovoz uchun AudioEncoder yoki AudioDecoder orqali Opus qo‘llovi zarur. Telefon ekranini ochiq tuting.
+
+
+## Hujjatlar va yozuvlar
+
+- **Daftar → Fayl qo‘shish** orqali PDF, PNG, JPG, WebP va GLB tanlang. Birinchi import boshlang‘ich bo‘sh bet o‘rnini oladi. Keyingi fayllar oxiriga yoki tanlangan betdan oldin yoki keyin tushadi. Daftardagi varaqlarni tanlab strelkalar bilan siljiting. Sichqoncha bilan sudrash ham mumkin. «Nusxa» betni yozuvlari bilan ko‘paytiradi. «Ochish» betga o‘tadi.
+- Daftar qurilma brauzerining IndexedDB xotirasida qoladi. Har bir manzilda bitta joriy daftar bor. Bir vaqtda ikkita ustoz oynasida tahrirlamang. Yangi daftar ochishdan oldin kerakli materialni PDF saqlang. Brauzer xotirasi tozalansa nusxa o‘chadi.
+- PDFning har bir beti alohida fon sifatida saqlanadi. Yangi importda PNG hajmi 1600 KiB gacha bo‘lsa, ranglarni saqlash uchun PNG ishlatiladi. Kattaroq fonlar trafikni kamaytirish uchun JPEG formatiga o‘tkaziladi. Eski daftarlar avvalgi formatda qoladi. Uzun tomoni 2400 piksel. Rasmlar uchun chegara 2600 piksel, shaffof fon oq bo‘ladi. Matn qidiruvi, havola va formalar saqlanmaydi. Qalam izlari vektor bo‘lib qoladi. Parolli PDF uchun avval parolsiz nusxa tayyorlang. Ayrim maxsus shriftlar va siqish turlari to‘liq ochilmasligi mumkin.
+- 100% tugmasi asl ko‘rinishga qaytaradi. Kattalashtirgach, to‘rt yo‘nalishli tugma bilan bet bo‘ylab yuring. O‘quvchilar shu joyni ko‘rishadi. Betning to‘liq ko‘rinishi eksport qilinadi.
+- WebGL 2 uchun model va teksturalari ichida joylashgan oddiy GLB ishlating. Draco, KTX2, Meshopt, tashqi fayllar va animatsiya ijrosi qo‘shilmagan. «3D aylantirish» faol bo‘lsa modelni sudrang. Yozish uchun qalamni tanlang. Chizmalar betga birikadi. Model aylansa, chizmalar o‘z joyida qoladi. PDFga joriy rakurs tushadi. Juda katta geometriyani planshet uchun avval yengillashtiring.
+
+## Kamera va sust internet
+
+1. **Kamera → Doska ustida** rejimida dumaloq yoki to‘rtburchakni tanlang. O‘lchamni sozlang. Yoqilgach kamera oynasini bevosita kerakli joyga suring.
+2. **Kamera → O‘ng panelda** rejimida kamera varaqdan tashqarida turadi. Panel enini 19–45% oralig‘ida belgilang. Ustoz joylashuvni o‘zgartirganda o‘quvchilar ham shu rejimni ko‘radi.
+3. Kamera yoqilgan bo‘lsa jonli dars boshlanishi bilan uzatiladi. Kamera va mikrofon alohida boshqariladi. Ustozning «Kamerani o‘chirish» tugmasi barcha uchun. O‘quvchi kirish vaqtida «Faqat doska va ovoz»ni belgilab videoni o‘zida o‘chirishi mumkin.
+4. Tarmoq uchun asosiy kanal Opus ovozi (24 kbit/s, 40 ms) va JSON chizmalarni olib boradi. Kamera alohida WebSocket kanalida VP8 bilan yuboriladi. Ustoz qurilmasi talabga qarab uch xil sifatgacha kodlaydi. Server o‘quvchining javob kechikishi va navbatiga qarab uning oqimini tanlaydi. 128×96 (4 kadr/s, 19 kbit/s), 256×192 (8 kadr/s, 66 kbit/s) va 480×360 (15 kadr/s, 212 kbit/s) kodek maqsadlari. Bu jami trafik emas. Barcha qatlamlar faol bo‘lsa ustozning yuklash sarfi ularning yig‘indisiga bog‘liq.
+5. Serverga faqat ko‘rsatilgan betning foni yoki modeli alohida HTTP orqali yuklanadi. Katta fayl birinchi ochilishda ancha trafik olishi mumkin. Model aylantirilganda faqat holati yuboriladi. Bir aktiv 30 MB gacha, xonadagi jami aktivlar 256 MB gacha. Oldin ko‘rsatilgan material xona yopilguncha havolasini olgan qatnashchiga ochiq qolishi mumkin.
+6. Internet juda sust bo‘lsa kamerani o‘chiring. WebSocket ulanishi uzilib qaytsa joriy bet tiklanadi. O‘tkazib yuborilgan ovoz va videoni qayta tinglash yo‘q. Mutlaq uzluksizlik yoki 10 baravar tejash kafolatlanmaydi.
+
+## Tekshiruvlar
+
+Server bitta jarayonda RAMda ishlaydi. Server qayta ishga tushsa yangi xona yarating. Ishlayotgan mahalliy serverga nisbatan ikkinchi terminalda shu Python muhitidan quyidagilarni bajaring.
+
+- **python load_test.py** bilan 200 ulanish, 201-ulanishni rad etish, doska, 3D burilish va audio paketlar tekshiriladi.
+- **python video_test.py** bilan 200 virtual tinglovchi, alohida video kanallari va bitta tinglovchining kechikishiga moslashish tekshiriladi. Sintetik paketlardan foydalanadi. Bu 200 ta haqiqiy planshetda o‘tkazilgan sinov emas.
+- Real darsga chiqishdan oldin kamida ikkita mobil operator, planshet, tashqi kamera, 30 daqiqalik ovoz va sahifa o‘zgarishini sinash kerak. Hozirgi versiya mahalliy pilot uchun.
+
+## Kutubxonalar
+
+Serverga Node.js kerak emas. PDF.js 5.4.624, pdf-lib 1.17.1 va Three.js 0.188.0 hamda litsenziyalari web/vendor ichida. 3D modulni qayta yig‘ish uchun loyiha papkasida quyidagilarni bajaring.
+
+```bash
+npm install --no-save three@0.188.0 esbuild@0.28.2
+npx esbuild model-source.js --bundle --minify --format=esm --outfile=web/vendor/model.mjs
+npx esbuild solids-source.js --bundle --minify --format=iife --global-name=SpaceMath --outfile=web/spacemath.js
+```

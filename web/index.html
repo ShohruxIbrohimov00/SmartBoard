@@ -1,0 +1,589 @@
+<!doctype html>
+<html lang="uz">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,viewport-fit=cover"
+    />
+    <meta name="referrer" content="no-referrer" />
+    <script>
+      if (location.pathname.startsWith("/s/"))
+        document.documentElement.classList.add("audience");
+    </script>
+    <title>SmartBoard 0.5 · Jonli doska</title>
+    <link rel="stylesheet" href="/web/board.css" />
+  </head>
+  <body>
+    <div id="app">
+      <header>
+        <div class="brand">
+          <svg viewBox="0 0 32 32">
+            <rect width="32" height="32" rx="10" fill="#3159e9" />
+            <path
+              d="M7 21L18 8l-5 13 9-10-3 11 6-5"
+              stroke="white"
+              stroke-width="2.6"
+              stroke-linejoin="round"
+              stroke-linecap="round"
+              fill="none"
+            /></svg
+          ><b>SmartBoard</b>
+        </div>
+        <span id="status">Tayyorgarlik</span><time id="time"></time>
+        <div class="sp"></div>
+        <span id="savedLocal" class="master" role="status"></span>
+        <button
+          id="see"
+          class="master"
+          title="O‘quvchi ko‘rinishi · qaytish uchun doskaga teging"
+          aria-label="O‘quvchi ko‘rinishi"
+        >
+          <i data-i="eye"></i><span>O‘quvchi ko‘rinishi</span>
+        </button>
+        <button id="invite" class="blue master">
+          <i data-i="link"></i><span>Jonli dars</span>
+        </button>
+        <button
+          id="full"
+          title="To‘liq ekran"
+          aria-label="To‘liq ekran"
+          data-i="full"
+        ></button>
+        <button
+          id="more"
+          class="master"
+          aria-label="Dars sozlamalari"
+          title="Dars sozlamalari"
+          data-i="more"
+        ></button>
+      </header>
+      <main>
+        <div id="workspace">
+          <div id="stage">
+            <div id="scrollport" role="region" aria-label="Vertikal daftar">
+              <div id="track">
+                <div id="paper">
+                  <div id="model" hidden></div>
+                  <div id="busy" hidden></div>
+                  <svg
+                    id="board"
+                    viewBox="0 0 1600 900"
+                    xmlns="http://www.w3.org/2000/svg"
+                    aria-label="Jonli doska"
+                  >
+                    <defs>
+                      <pattern
+                        id="grid"
+                        width="40"
+                        height="40"
+                        patternUnits="userSpaceOnUse"
+                      >
+                        <path
+                          d="M40 0H0V40"
+                          fill="none"
+                          stroke="#ced9ec"
+                          stroke-width="1.5"
+                        />
+                      </pattern>
+                    </defs>
+                    <rect width="1600" height="900" fill="white" />
+                    <rect
+                      id="gridBg"
+                      width="1600"
+                      height="900"
+                      fill="url(#grid)"
+                    />
+                    <image
+                      id="picture"
+                      width="1600"
+                      height="900"
+                      preserveAspectRatio="xMidYMid meet"
+                    />
+                    <g id="solidLayer"></g>
+                    <g id="strokes"></g>
+                    <g id="temp"></g>
+                  </svg>
+                  <canvas id="wetInk" hidden aria-hidden="true"></canvas>
+                  <div id="hint">
+                    Qalam bilan yozing yoki PDF, rasm va 3D model qo‘shing
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div id="camAnchor"></div>
+          </div>
+          <div class="tools master">
+            <div id="pens"></div>
+            <button
+              id="geometry"
+              class="shapeLaunch"
+              title="3D jismlar"
+              aria-label="3D jismlar"
+            >
+              <i data-i="cube"></i>3D
+            </button>
+            <div id="colors"></div>
+            <button
+              id="undo"
+              title="Bekor qilish"
+              aria-label="Bekor qilish"
+              data-i="undo"
+            ></button>
+            <button
+              id="redo"
+              title="Qaytarish"
+              aria-label="Qaytarish"
+              data-i="redo"
+            ></button>
+            <button
+              id="addImage"
+              data-i="import"
+              title="PDF, rasm yoki 3D model qo‘shish"
+              aria-label="Hujjat qo‘shish"
+            ></button>
+            <input
+              id="file"
+              type="file"
+              accept=".pdf,.jpg,.jpeg,.png,.webp,.glb"
+              multiple
+              hidden
+            />
+          </div>
+          <div id="solidTools" class="master" hidden>
+            <strong id="solidTitle"></strong>
+            <button id="rotateSolid" title="Burish" aria-label="Aylantirish">
+              <i data-i="turn"></i><span>Burish</span>
+            </button>
+            <button id="moveSolid" title="Ko‘chirish" aria-label="Ko‘chirish">
+              <i data-i="pan"></i><span>Surish</span>
+            </button>
+            <button
+              id="shrinkSolid"
+              title="Jismni kichraytirish"
+              aria-label="Jismni kichraytirish"
+            >
+              −
+            </button>
+            <button
+              id="growSolid"
+              title="Jismni kattalashtirish"
+              aria-label="Jismni kattalashtirish"
+            >
+              +
+            </button>
+            <button
+              id="spinSolid"
+              title="Avtomatik aylanish"
+              aria-label="Avtomatik aylanish"
+              data-i="play"
+            ></button>
+            <button
+              id="hiddenSolid"
+              title="Yashirin qirralar"
+              aria-label="Yashirin qirralar"
+              data-i="hiddenEdge"
+            ></button>
+            <button
+              id="tintSolid"
+              title="Jism rangini almashtirish"
+              aria-label="Jism rangini almashtirish"
+            >
+              <em></em>
+            </button>
+            <button
+              id="resetSolid"
+              aria-label="Asl holat"
+              title="Asl holat"
+              data-i="reset3"
+            ></button>
+            <button
+              id="trashSolid"
+              title="Jismni o‘chirish"
+              aria-label="Jismni o‘chirish"
+              data-i="trash"
+            ></button>
+            <button id="finishSolid" class="blue" title="Chizishga qaytish">
+              Tayyor
+            </button>
+          </div>
+          <div id="pages">
+            <button
+              id="book"
+              class="master"
+              title="Sahifalarni boshqarish"
+              aria-label="Sahifalarni boshqarish"
+            >
+              <i data-i="book"></i><span>Daftar</span>
+            </button>
+            <button
+              id="prev"
+              class="master"
+              title="Oldingi sahifa"
+              aria-label="Oldingi sahifa"
+              data-i="prev"
+            ></button>
+            <span id="counter"></span>
+            <button
+              id="next"
+              class="master"
+              title="Keyingi sahifa"
+              aria-label="Keyingi sahifa"
+              data-i="next"
+            ></button>
+            <button
+              id="plus"
+              class="master"
+              title="Yangi sahifa"
+              aria-label="Yangi sahifa"
+              data-i="plus"
+            ></button>
+            <div class="master zoom row">
+              <button id="less" aria-label="Kichraytirish">−</button
+              ><button id="zoom" title="Asl o‘lcham">100%</button
+              ><button id="moreZoom" aria-label="Kattalashtirish">+</button
+              ><button
+                id="pan"
+                aria-label="Sahifani surish"
+                title="Sahifani surish"
+                data-i="pan"
+              ></button>
+            </div>
+            <button
+              class="master"
+              id="finger"
+              title="Barmoq vazifasini almashtirish"
+            >
+              <i data-i="scroll"></i><span>Surish</span>
+            </button>
+            <button class="master" id="orbit" hidden>3D aylantirish</button>
+          </div>
+        </div>
+        <div id="rail" hidden></div>
+        <aside hidden>
+          <div class="row">
+            <strong id="panelTitle"></strong>
+            <div class="sp"></div>
+            <button id="close" data-i="close" aria-label="Yopish"></button>
+          </div>
+          <div id="people" hidden></div>
+          <div id="chatbox">
+            <button id="lock" class="master">Chatni yopish</button>
+            <div id="messages"></div>
+            <form id="chatForm">
+              <input
+                id="text"
+                required
+                maxlength="350"
+                placeholder="Xabar yozing…"
+                aria-label="Xabar"
+              />
+              <button
+                id="send"
+                class="blue"
+                aria-label="Yuborish"
+                data-i="send"
+              ></button>
+            </form>
+          </div>
+        </aside>
+      </main>
+      <footer>
+        <button id="camButton"><i data-i="cam"></i><span>Kamera</span></button>
+        <button id="audio"><i data-i="mute"></i><span>Mikrofon</span></button>
+        <button id="members" class="master">
+          <i data-i="users"></i><span>Ishtirokchilar</span><b>0</b>
+        </button>
+        <button id="hand" class="pupil">
+          <i data-i="hand"></i><span>Qo‘l ko‘tarish</span>
+        </button>
+        <button id="chat">
+          <i data-i="chat"></i><span>Chat</span><b hidden>0</b>
+        </button>
+        <button id="slow">
+          <i data-i="slow"></i><span>Sekinroq</span><b class="master">0</b>
+        </button>
+        <button id="end" class="danger">
+          <i data-i="exit"></i><span>Tugatish</span>
+        </button>
+      </footer>
+    </div>
+
+    <div id="camera" hidden>
+      <video muted playsinline autoplay id="localCamera"></video
+      ><canvas id="remoteCamera" hidden></canvas><span id="camMsg"></span>
+    </div>
+    <dialog id="solidsDialog">
+      <div class="row">
+        <div>
+          <strong>3D jismlar</strong>
+          <div id="gallerySub">Varaqqa qo‘shish uchun jismni tanlang</div>
+        </div>
+        <div class="sp"></div>
+        <button id="exitShapes" aria-label="Yopish" data-i="close"></button>
+      </div>
+      <div id="shapeFilter"></div>
+      <div id="gallery"></div>
+      <div id="geoOptions">
+        <label
+          ><input id="recognize" type="checkbox" checked />Kub chizmasini
+          avtomatik tanish</label
+        >
+        <button id="trySketch">Qanday chiziladi?</button>
+      </div>
+      <div id="example" hidden>
+        <svg
+          viewBox="0 0 100 90"
+          width="86"
+          fill="none"
+          stroke="#2555cb"
+          stroke-width="2"
+          stroke-linejoin="round"
+          stroke-linecap="round"
+        >
+          <path
+            d="M11 29H64V82H11Z M35 8H88V61H35Z M11 29L35 8M64 29L88 8M11 82L35 61M64 82L88 61"
+          />
+        </svg>
+        <p>
+          Ikkita teng kvadratni biroz siljitib chizing. Mos burchaklarini
+          to‘rtta kesma bilan ulang. Qalamni ko‘targach, bir lahza kuting. ↶
+          tugmasi eskizni qaytaradi.
+        </p>
+      </div>
+    </dialog>
+    <dialog id="cameraSettings">
+      <div class="row">
+        <strong>Kamera</strong><span class="sp"></span
+        ><button
+          data-i="close"
+          aria-label="Yopish"
+          onclick="this.closest('dialog').close()"
+        ></button>
+      </div>
+      <div class="master">
+        <label
+          >Kamera
+          <select id="devices">
+            <option value="">Asosiy kamera</option>
+          </select></label
+        >
+        <div class="seg" id="modes">
+          <button data-mode="float">Doska ustida</button
+          ><button data-mode="side">O‘ng panelda</button>
+        </div>
+        <div id="position">
+          <div class="seg">
+            <button id="round"><i data-i="circle"></i>Dumaloq</button
+            ><button id="box"><i data-i="rect"></i>To‘rtburchak</button>
+          </div>
+          <label
+            >O‘lcham
+            <input id="camSize" type="range" min="14" max="40" value="24"
+          /></label>
+          <small>Kamerani doska ustida istalgan joyga suring.</small>
+        </div>
+        <label id="sideSize"
+          >Panel eni
+          <input id="railSize" type="range" min="19" max="45" value="30"
+        /></label>
+      </div>
+      <label
+        >Video sifati<select id="quality">
+          <option value="2">Avtomatik</option>
+          <option value="1">Tejamkor</option>
+          <option value="0">Eng past</option>
+        </select></label
+      >
+      <p id="camStatus"></p>
+      <button id="camOn" class="blue">Kamerani yoqish</button>
+    </dialog>
+    <dialog id="organizer">
+      <div class="row">
+        <strong>Daftar</strong><span id="total"></span><span class="sp"></span
+        ><button id="closeBook" data-i="close" aria-label="Yopish"></button>
+      </div>
+      <div class="row bar">
+        <button class="blue" id="importBtn">
+          <i data-i="import"></i>Fayl qo‘shish</button
+        ><button id="insertBlank">+ Bo‘sh varaq</button>
+        <select id="place" aria-label="Qayerga qo‘shish">
+          <option value="end">Oxiriga</option>
+          <option value="after">Tanlangan betdan keyin</option>
+          <option value="before">Tanlangan betdan oldin</option>
+        </select>
+        <span class="sp"></span><button id="export">PDF saqlash</button>
+      </div>
+      <div id="sheetList"></div>
+      <div class="row bar">
+        <button
+          id="backPage"
+          title="Oldinga surish"
+          aria-label="Oldinga surish"
+          data-i="prev"
+        ></button
+        ><button
+          id="forwardPage"
+          data-i="next"
+          aria-label="Keyinga surish"
+          title="Keyinga surish"
+        ></button
+        ><button id="duplicate">Nusxa</button
+        ><button id="removePage" class="danger">O‘chirish</button
+        ><span class="sp"></span
+        ><button id="openPage" class="blue">Ochish</button>
+      </div>
+    </dialog>
+    <dialog id="progress">
+      <strong id="taskTitle">Sahifalar tayyorlanmoqda</strong>
+      <p id="detail"></p>
+      <progress id="loader"></progress><button id="abort">Bekor qilish</button>
+    </dialog>
+    <dialog id="tablet" aria-labelledby="tabletTitle">
+      <div class="row">
+        <div>
+          <strong id="tabletTitle">Stilus va kaft himoyasi</strong>
+          <div class="tbSub">Yozish va surish</div>
+        </div>
+        <div class="sp"></div>
+        <button data-i="close" id="closeTablet" aria-label="Yopish"></button>
+      </div>
+      <div id="inputMode">
+        <button id="stylusMode"><i data-i="stylus"></i>Faqat stilus</button
+        ><button id="touchMode"><i data-i="hand5"></i>Barmoq ham</button>
+      </div>
+      <div id="inputHint"></div>
+      <label class="tbLine"
+        ><span>Kaft himoyasi</span
+        ><select id="palm">
+          <option value="normal">Odatiy</option>
+          <option value="strict">Kuchli</option>
+        </select></label
+      >
+      <label class="tbLine"
+        ><span>Bosimga sezgirlik</span
+        ><input type="checkbox" id="usePressure" checked
+      /></label>
+      <div id="pressureRow">
+        <span>Yengil</span
+        ><input
+          type="range"
+          id="pressureLevel"
+          min="1"
+          max="5"
+          step="1"
+          value="3"
+          aria-label="Bosim ta’siri"
+        /><span>Kuchli</span>
+      </div>
+      <label class="tbLine"
+        ><span>Ikki barmoq bilan tegish • Bekor qilish</span
+        ><input type="checkbox" id="tapUndo"
+      /></label>
+      <div id="testArea">
+        <canvas id="trial" width="900" height="230"></canvas
+        ><span id="trialHint">Shu yerda yozib ko‘ring</span
+        ><button
+          id="wipeTrial"
+          title="Sinovni tozalash"
+          aria-label="Sinovni tozalash"
+          data-i="trash"
+        ></button>
+      </div>
+      <div class="row tbSub">
+        <span id="probe">Stilusni ekranga tekkizing</span>
+        <div class="sp"></div>
+        <meter
+          id="pressureGauge"
+          value="0"
+          max="1"
+          aria-label="Stilus bosimi"
+        ></meter>
+      </div>
+      <div class="tbSub" id="frameSample">
+        Tezlikni o‘lchash uchun doskada 1 soniya uzluksiz yozing.
+      </div>
+      <div class="row tbDone">
+        <span class="tbSub" id="deviceSave"></span>
+        <div class="sp"></div>
+        <button id="doneTablet" class="blue">Tayyor</button>
+      </div>
+    </dialog>
+    <dialog id="menu">
+      <div class="row">
+        <strong>Doska sozlamalari</strong>
+        <div class="sp"></div>
+        <button
+          aria-label="Yopish"
+          data-i="close"
+          onclick="this.closest('dialog').close()"
+        ></button>
+      </div>
+      <label
+        >Qalam qalinligi
+        <input id="width" type="range" min="2" max="14" value="5"
+      /></label>
+      <label><input id="gridOn" type="checkbox" checked /> Katakli fon</label>
+      <label
+        ><input id="smart" type="checkbox" checked /> Qalamni ushlab turganda
+        shaklni tekislash</label
+      >
+      <button id="tabletMenu">
+        <i data-i="stylus"></i>Stilus va kaft himoyasi
+      </button>
+      <button id="print">Daftarni PDF saqlash</button>
+      <button id="clear">Sahifani tozalash</button>
+      <button id="newBoard" class="danger">Yangi daftar ochish</button>
+    </dialog>
+    <dialog id="share">
+      <div class="row">
+        <strong>O‘quvchi havolasi</strong>
+        <div class="sp"></div>
+        <button
+          aria-label="Yopish"
+          data-i="close"
+          onclick="this.closest('dialog').close()"
+        ></button>
+      </div>
+      <p>Havolani guruhga yuboring. Faqat siz doskaga yoza olasiz.</p>
+      <input id="link" readonly aria-label="Dars havolasi" />
+      <button id="copy" class="blue">Havolani nusxalash</button>
+    </dialog>
+    <dialog id="join">
+      <h2>SmartBoard</h2>
+      <p>
+        Doskani kattalashtirish yoki qaytarish uchun ikki marta teging. Chatni
+        ochish uchun bosib turing.
+      </p>
+      <form id="joinForm">
+        <input
+          id="name"
+          required
+          maxlength="32"
+          autocomplete="given-name"
+          placeholder="Ismingiz"
+          aria-label="Ism"
+        />
+        <label
+          ><input type="checkbox" id="noVideo" /> Faqat doska va ovoz</label
+        >
+        <button class="blue">Darsga kirish</button>
+      </form>
+    </dialog>
+    <dialog id="done">
+      <h2 id="finish"></h2>
+      <p id="bye"></p>
+    </dialog>
+    <div id="toast" hidden role="status"></div>
+    <div id="notes"></div>
+    <script src="/web/audio.js"></script>
+    <script src="/web/snap.js"></script>
+    <script src="/web/notebook.js"></script>
+    <script src="/web/camera.js"></script>
+    <script src="/web/vertical.js"></script>
+    <script src="/web/spacemath.js"></script>
+    <script src="/web/geometry.js"></script>
+    <script src="/web/tablet.js"></script>
+    <script src="/web/board.js"></script>
+  </body>
+</html>

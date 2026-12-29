@@ -1,0 +1,965 @@
+"use strict";
+const $ = (s) => document.querySelector(s),
+  el = (tag) => document.createElement(tag);
+const pupil = location.pathname.startsWith("/s/");
+document.body.classList.toggle("student", pupil);
+const icons = {
+  stylus: "M4 15L16 3a2.8 2.8 0 0 1 4 4L8 19l-6 2zM14 5l4 4M4 15l4 4M13 21h9",
+  hand5:
+    "M7 12V5a1.6 1.6 0 0 1 3.2 0v5V3a1.6 1.6 0 0 1 3.2 0v7-5a1.6 1.6 0 0 1 3.2 0v6-3a1.6 1.6 0 0 1 3.2 0v6c0 10-10 10-13 6l-5-7a1.7 1.7 0 0 1 2.5-2L7 14Z",
+  cube: "M3 6.5l9-5 9 5V17l-9 5-9-5ZM3 6.5l9 5 9-5M12 11.5V22",
+  turn: "M7 7C-2 10 2 17 12 17S26 10 17 7M8 13l4 4-4 4M12 3v10",
+  play: "M6 3l14 9-14 9z",
+  pause: "M8 4v16M16 4v16",
+  hiddenEdge: "M2 12h3m4 0h5m4 0h4M6 6l6-4 6 4v12l-6 4-6-4z",
+  trash: "M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7",
+  reset3: "M4 10a8 8 0 1 1 1 7M4 4v6h6",
+  eye: "M2 12Q12 -3 22 12Q12 27 2 12ZM15 12a3 3 0 1 1-6 0a3 3 0 1 1 6 0",
+  scroll: "M12 3v18M7 8l5-5 5 5M7 16l5 5 5-5",
+  cam: "M3 5h12v14H3z M15 10l6-4v12l-6-4",
+  book: "M3 4h7l2 2 2-2h7v15h-7l-2 2-2-2H3zM12 6v15",
+  import: "M14 3H4v18h16V9zM14 3v6h6M8 14h8m-4-4v8",
+  pan: "M12 2v20M2 12h20M9 5l3-3 3 3M9 19l3 3 3-3M5 9l-3 3 3 3M19 9l3 3-3 3",
+  link: "M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-2 2 M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l2-2",
+  full: "M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6",
+  more: "M5 12h.1m6.9 0h.1m6.9 0h.1",
+  pen: "M3 21l5-1L21 7l-4-4L4 16zM14 6l4 4",
+  marker: "M18 2l4 4-11 12-6-5zM6 15l-3 4h6l1-2M3 22h15",
+  erase: "M4 17l-2-2L14 3l8 8-10 10H8zM7 10l8 8m-4 3h11",
+  line: "M4 20L20 4",
+  rect: "M3 5h18v14H3z",
+  tri: "M12 3l10 17H2z",
+  circle: "M21 12a9 9 0 1 1-18 0a9 9 0 1 1 18 0",
+  undo: "M9 4L3 10l6 6M3 10h11a7 7 0 0 1 7 7v2",
+  redo: "M15 4l6 6-6 6m6-6H10a7 7 0 0 0-7 7v2",
+  image: "M3 3h18v18H3zM3 17l5-5 4 4 4-6 5 6M8 8h.1",
+  prev: "M15 6l-6 6 6 6",
+  next: "M9 6l6 6-6 6",
+  plus: "M12 5v14M5 12h14",
+  close: "M5 5l14 14M5 19L19 5",
+  mic: "M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0zM5 10v2a7 7 0 0 0 14 0v-2M12 19v3",
+  mute: "M3 3l18 18M9 5a3 3 0 0 1 6 0v6M9 9v3a3 3 0 0 0 4 3M5 10v2a7 7 0 0 0 12 5M19 13v-3M12 19v3",
+  users:
+    "M14 8a4 4 0 1 1-8 0a4 4 0 1 1 8 0M2 21v-2q0-4 8-4t8 4v2M17 4q6 4 0 8M20 16q3 1 2 5",
+  chat: "M3 4h18v13h-9l-6 4v-4H3zM8 9h8m-8 4h5",
+  hand: "M8 12V5a1.5 1.5 0 0 1 3 0v6-8a1.5 1.5 0 0 1 3 0v8-6a1.5 1.5 0 0 1 3 0v7-4a1.5 1.5 0 0 1 3 0v7a7 7 0 0 1-13 4L3 12q0-3 3-1l2 3z",
+  slow: "M11 6l-7 6 7 6M20 6l-7 6 7 6",
+  exit: "M10 4H4v16h6M10 12h12m-6-6 6 6-6 6",
+  send: "M2 3l20 9-20 9 4-9zM6 12h16",
+  speaker: "M3 9h4l5-5v16l-5-5H3zM16 8q4 4 0 8M19 5q6 7 0 14",
+};
+function icon(node, id) {
+  node.innerHTML =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="' +
+    (id === "more" ? 3.8 : 1.9) +
+    '" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' +
+    icons[id] +
+    '"/></svg>';
+}
+document.querySelectorAll("[data-i]").forEach((n) => icon(n, n.dataset.i));
+let toastTimer;
+function toast(text) {
+  $("#toast").hidden = false;
+  $("#toast").textContent = text;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => ($("#toast").hidden = true), 3400);
+}
+function toolButton(parent, label, fn) {
+  const b = el("button");
+  b.title = label;
+  b.setAttribute("aria-label", label);
+  b.onclick = fn;
+  $(parent).append(b);
+  return b;
+}
+let tool = "pen",
+  color = "#182c50";
+function choose(group, b, cls = "active") {
+  for (const item of $(group).children) {
+    item.classList.toggle(cls, item === b);
+    item.setAttribute("aria-pressed", String(item === b));
+  }
+}
+for (const [id, label] of Object.entries({
+  pen: "Qalam",
+  marker: "Marker",
+  erase: "O‘chirg‘ich",
+  line: "Kesma",
+  rect: "To‘rtburchak",
+  tri: "Uchburchak",
+  circle: "Aylana",
+})) {
+  const b = toolButton("#pens", label, () => {
+    tool = id;
+    choose("#pens", b);
+  });
+  b.id = "tool-" + id;
+  icon(b, id);
+  if (id === tool) b.click();
+}
+for (const [c, label] of Object.entries({
+  "#182c50": "Qora",
+  "#235bf5": "Ko‘k",
+  "#e44249": "Qizil",
+  "#059675": "Yashil",
+  "#f8b82b": "Sariq",
+})) {
+  const b = toolButton("#colors", label, () => {
+    color = c;
+    choose("#colors", b, "chosen");
+    if (tool === "erase") $("#tool-pen").click();
+  });
+  b.style.setProperty("--c", c);
+  b.append(el("em"));
+  if (c === color) b.click();
+}
+const blank = () => ({ grid: true, ink: [], h: 900 });
+let pages = [blank()],
+  pageNo = 0,
+  undo = [],
+  redo = [],
+  room = null,
+  ws = null,
+  online = false,
+  ended = false;
+let saveTimer,
+  preview = null,
+  pointer = null,
+  from = 0,
+  draft = null;
+const page = () => pages[pageNo];
+if (!pupil) {
+  try {
+    room = JSON.parse(sessionStorage.getItem("smartboard.live"));
+  } catch {}
+}
+function scheduleSave() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(save, 300);
+}
+window.addEventListener("pagehide", save);
+function send(data) {
+  if (!online || ws?.readyState !== 1) return false;
+  ws.send(JSON.stringify(data));
+  return true;
+}
+function shape(s, target) {
+  if (variablePen(s)) return pressureShape(s, target);
+  const p = s.p,
+    [x, y] = p,
+    u = p.at(-2),
+    v = p.at(-1);
+  const node = document.createElementNS(
+    "http://www.w3.org/2000/svg",
+    s.k === "circle" ? "circle" : "path",
+  );
+  const attrs = {
+    stroke: s.c,
+    fill: "none",
+    "stroke-width": s.w,
+    "stroke-linecap": "round",
+    "stroke-linejoin": "round",
+  };
+  switch (s.k) {
+    case "circle":
+      Object.assign(attrs, {
+        cx: (x + u) / 2,
+        cy: (y + v) / 2,
+        r: Math.min(Math.abs(u - x), Math.abs(v - y)) / 2,
+      });
+      break;
+    case "rect":
+      attrs.d = "M" + x + " " + y + "H" + u + "V" + v + "H" + x + "Z";
+      break;
+    case "tri":
+      attrs.d = "M" + (x + u) / 2 + " " + y + "L" + x + " " + v + "H" + u + "Z";
+      break;
+    case "line":
+      attrs.d = "M" + x + " " + y + "L" + u + " " + v;
+      break;
+    default:
+      attrs.d = "M" + p.join(" ") + (p.length === 2 ? "l.1 0" : "");
+      if (s.k === "marker") attrs.opacity = 0.32;
+  }
+  for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+  target.append(node);
+  return node;
+}
+function refreshButtons() {
+  $("#undo").disabled = !undo.length;
+  $("#redo").disabled = !redo.length;
+  $("#prev").disabled = pageNo === 0;
+  $("#next").disabled = pageNo === pages.length - 1;
+  $("#hint").hidden = !!(
+    page().aid ||
+    page().solids?.length ||
+    page().ink.length ||
+    draft ||
+    preview
+  );
+}
+function render(n = pageNo, total = pages.length) {
+  preview = null;
+  $("#temp").replaceChildren();
+  $("#strokes").replaceChildren();
+  const a = page();
+  resetGeometryUI();
+  prepareStack();
+  showMedia(a);
+  drawSolids(a, $("#solidLayer"));
+  $("#gridBg").style.display = a.grid ? "" : "none";
+  $("#gridOn").checked = a.grid;
+  for (const s of a.ink) shape(s, $("#strokes"));
+  $("#counter").textContent = n + 1 + " / " + total;
+  refreshButtons();
+}
+function publish() {
+  if (
+    send({
+      t: "page",
+      ...page(),
+      n: pageNo,
+      total: pages.length,
+      focus: focusRange(),
+    })
+  )
+    uploadAsset(page());
+}
+function sync() {
+  render();
+  scheduleSave();
+  publish();
+}
+function snapshot() {
+  return {
+    ...page(),
+    ink: page().ink.slice(),
+    solids: (page().solids || []).map((s) => ({ ...s })),
+  };
+}
+function remember() {
+  undo.push(snapshot());
+  if (undo.length > 40) undo.shift();
+  redo = [];
+}
+function changePage(n) {
+  if (pupil || n < 0 || n >= pages.length) return;
+  scrollTarget = n;
+  pageNo = n;
+  undo = [];
+  redo = [];
+  sync();
+}
+$("#undo").onclick = () => {
+  if (undo.length) {
+    redo.push(snapshot());
+    pages[pageNo] = undo.pop();
+    sync();
+  }
+};
+$("#redo").onclick = () => {
+  if (redo.length) {
+    undo.push(snapshot());
+    pages[pageNo] = redo.pop();
+    sync();
+  }
+};
+$("#prev").onclick = () => changePage(pageNo - 1);
+$("#next").onclick = () => changePage(pageNo + 1);
+$("#plus").onclick = () => {
+  pages.push({ ...blank(), grid: page().grid });
+  changePage(pages.length - 1);
+};
+$("#more").onclick = () => $("#menu").showModal();
+$("#gridOn").onchange = (e) => {
+  remember();
+  page().grid = e.target.checked;
+  sync();
+};
+$("#clear").onclick = () => {
+  remember();
+  page().ink = [];
+  page().solids = [];
+  sync();
+  $("#menu").close();
+};
+$("#newBoard").onclick = () => {
+  if (!confirm("Avvalgi daftar o‘chadi. Yangi daftar ochilsinmi?")) return;
+  pages = [blank()];
+  changePage(0);
+  $("#menu").close();
+};
+const board = $("#board");
+function addPoint(e, inverse = board.getScreenCTM().inverse()) {
+  const loc = new DOMPoint(e.clientX, e.clientY).matrixTransform(inverse);
+  const precision = e.pointerType === "pen" ? 4 : 1;
+  const x =
+      Math.round(Math.max(0, Math.min(1600, loc.x)) * precision) / precision,
+    y =
+      Math.round(Math.max(0, Math.min(page().h || 900, loc.y)) * precision) /
+      precision;
+  if (draft.k === "erase") {
+    const g = $("#strokes"),
+      p = new DOMPoint(x, y);
+    for (let i = g.children.length - 1; i >= 0; i--) {
+      const n = g.children[i];
+      if (!(n.dataset.pressure ? n.isPointInFill(p) : n.isPointInStroke(p)))
+        continue;
+      if (!draft.hit) remember();
+      draft.hit = true;
+      n.remove();
+      page().ink.splice(i, 1);
+      break;
+    }
+    return;
+  }
+  const a = draft.p;
+  if (a.length && a.at(-2) === x && a.at(-1) === y) return;
+  if (!["pen", "marker"].includes(draft.k) && a.length > 2) a.length = 2;
+  if (a.length < 30000) {
+    a.push(x, y);
+    if (draft.q) {
+      const prev = draft.q.at(-1);
+      const q = e.pressure > 0 ? Math.round(e.pressure * 100) : (prev ?? 50);
+      draft.q.push(prev === undefined ? q : Math.round(prev * 0.34 + q * 0.66));
+    }
+  }
+}
+let lastDraw = 0,
+  snapTimer,
+  anchor = null,
+  snapped = null;
+function hold() {
+  if (draft.k !== "pen" || !$("#smart").checked) return;
+  const point = draft.p.slice(-2);
+  if (anchor && Math.hypot(point[0] - anchor[0], point[1] - anchor[1]) < 6)
+    return;
+  anchor = point;
+  if (snapped) {
+    snapped = null;
+    from = 0;
+  }
+  clearTimeout(snapTimer);
+  snapTimer = setTimeout(() => {
+    if (!draft) return;
+    snapped = snapInk(draft);
+    if (!snapped) return;
+    delete snapped.q;
+    delete snapped.gain;
+    clearWet();
+    $("#temp").replaceChildren();
+    shape(snapped, $("#temp"));
+    send({ t: "preview", start: 0, s: snapped });
+  }, 450);
+}
+function paint() {
+  if (!draft || draft.k === "erase") return;
+  hold();
+  if (snapped) return;
+  $("#temp").replaceChildren();
+  if (draft.k === "pen") paintWet(draft);
+  else shape(draft, $("#temp"));
+  if (
+    performance.now() - lastDraw > 65 &&
+    online &&
+    ws.bufferedAmount < 12000
+  ) {
+    const start = ["pen", "marker"].includes(draft.k) ? from : 0;
+    const delta = draft.p.slice(start);
+    if (
+      delta.length &&
+      send({
+        t: "preview",
+        start,
+        s: { ...draft, p: delta, q: draft.q?.slice(start / 2) },
+      })
+    )
+      from = draft.p.length;
+    lastDraw = performance.now();
+  }
+}
+if (!pupil) {
+  board.onpointerdown = (e) => {
+    if (
+      pointer !== null ||
+      e.button !== 0 ||
+      (!fingerInk && e.pointerType === "touch")
+    )
+      return;
+    if (moving || turning || solidDrag) return;
+    pointer = e.pointerId;
+    board.setPointerCapture(pointer);
+    draft = {
+      k: tool,
+      c: color,
+      w: tool === "marker" ? 26 : Number($("#width").value),
+      p: [],
+    };
+    if (e.pointerType === "pen" && draft.k === "pen" && tabletPrefs.pressure) {
+      draft.q = [];
+      draft.gain = tabletPrefs.gain;
+    }
+    inputKind = e.pointerType;
+    beginWet();
+    from = 0;
+    $("#hint").hidden = true;
+    addPoint(e);
+    requestPaint();
+  };
+  board.onpointermove = (e) => {
+    if (e.pointerId !== pointer) return;
+    const events = e.getCoalescedEvents?.();
+    const inverse = board.getScreenCTM().inverse();
+    for (const sample of events?.length ? events : [e])
+      addPoint(sample, inverse);
+    requestPaint();
+  };
+  board.onpointerup =
+    board.onpointercancel =
+    board.onlostpointercapture =
+      (e) => {
+        if (e.pointerId !== pointer) return;
+        if (e.type === "pointerup") addPoint(e);
+        clearTimeout(snapTimer);
+        clearWet();
+        inputKind = null;
+        const s = snapped || draft;
+        anchor = null;
+        snapped = null;
+        draft = null;
+        pointer = null;
+        $("#temp").replaceChildren();
+        if (s.k === "erase") {
+          if (s.hit) sync();
+          else refreshButtons();
+          return;
+        }
+        remember();
+        page().ink.push(s);
+        shape(s, $("#strokes"));
+        send({ t: "stroke", s });
+        queueCube();
+        scheduleSave();
+        refreshButtons();
+      };
+}
+$("#full").onclick = async () => {
+  try {
+    if (document.fullscreenElement) await document.exitFullscreen();
+    else await document.documentElement.requestFullscreen();
+  } catch {
+    toast("Brauzer to‘liq ekran rejimini qo‘llamaydi");
+  }
+};
+setupTablet();
+setupSolids();
+setupStack();
+setupNotebook();
+setupCamera();
+render();
+
+let students = [],
+  panel = "",
+  unread = 0,
+  slow = false,
+  hand = false,
+  locked = false,
+  studentName = "",
+  hasHost = false,
+  voice = false,
+  started = 0;
+function status(text, ok = false) {
+  $("#status").textContent = text;
+  $("#status").classList.toggle("live", ok);
+}
+function panelOpen(next) {
+  panel = panel === next ? "" : next;
+  $("aside").hidden = !panel;
+  $("#people").hidden = panel !== "members";
+  $("#chatbox").hidden = panel !== "chat";
+  $("#panelTitle").textContent =
+    panel === "members" ? "Ishtirokchilar" : "Dars chati";
+  for (const id of ["chat", "members"])
+    $("#" + id).classList.toggle("active", id === panel);
+  if (panel === "chat") {
+    unread = 0;
+    $("#chat b").hidden = true;
+    $("#messages").scrollTop = $("#messages").scrollHeight;
+  }
+}
+$("#close").onclick = () => panelOpen("");
+$("#chat").onclick = () => panelOpen("chat");
+$("#members").onclick = () => panelOpen("members");
+function renderPeople() {
+  const root = $("#people");
+  root.replaceChildren();
+  if (!students.length) root.textContent = "Hozircha o‘quvchi yo‘q.";
+  students.sort(
+    (a, b) => Number(b.hand) - Number(a.hand) || a.name.localeCompare(b.name),
+  );
+  for (const user of students) {
+    const row = el("div");
+    row.className = "row";
+    const label = el("span");
+    label.textContent = user.name;
+    row.append(label);
+    if (user.hand) {
+      const btn = el("button");
+      btn.textContent = "Qo‘lni tushirish";
+      btn.className = "active";
+      btn.onclick = () => send({ t: "lower", id: user.id });
+      row.append(btn);
+    }
+    root.append(row);
+  }
+  const raised = students.filter((s) => s.hand).length;
+  $("#members b").textContent =
+    students.length + (raised ? " · ✋" + raised : "");
+  $("#members").classList.toggle("alert", raised > 0);
+}
+function chatState() {
+  $("#lock").textContent = locked ? "Chatni ochish" : "Chatni yopish";
+  $("#lock").disabled = !online;
+  const enabled = online && !(pupil && locked);
+  $("#send").disabled = $("#text").disabled = !enabled;
+  $("#text").placeholder = !online
+    ? "Dars boshlanmagan"
+    : !enabled
+      ? "Chat yopilgan"
+      : "Xabar yozing…";
+}
+function message(m, history = false) {
+  const root = $("#messages"),
+    row = el("article"),
+    label = el("small");
+  label.textContent = m.name;
+  if (m.master) label.className = "teacher";
+  row.dataset.id = m.id;
+  if (!pupil) {
+    const remove = el("button");
+    remove.textContent = "O‘chirish";
+    remove.onclick = () => send({ t: "delete", id: m.id });
+    label.append(remove);
+  }
+  row.append(label, document.createTextNode(m.text));
+  root.append(row);
+  while (root.children.length > 50) root.firstChild.remove();
+  if (panel === "chat") root.scrollTop = root.scrollHeight;
+  else if (!history) {
+    $("#chat b").hidden = false;
+    $("#chat b").textContent = ++unread;
+  }
+}
+$("#lock").onclick = () => send({ t: "lock", on: !locked });
+$("#chatForm").onsubmit = (e) => {
+  e.preventDefault();
+  const field = $("#text");
+  if (pupil && ["/hand", "/slow"].includes(field.value.trim())) {
+    $(field.value.trim() === "/hand" ? "#hand" : "#slow").click();
+    field.value = "";
+    return;
+  }
+  if (field.value.trim() && send({ t: "chat", text: field.value.trim() }))
+    field.value = "";
+};
+function feedback() {
+  $("#hand").classList.toggle("active", hand);
+  $("#hand span").textContent = hand ? "Qo‘lni tushirish" : "Qo‘l ko‘tarish";
+  $("#slow").classList.toggle("active", slow);
+}
+$("#hand").onclick = () => {
+  if (send({ t: "hand", on: !hand })) {
+    hand = !hand;
+    feedback();
+  }
+};
+$("#slow").onclick = () => {
+  if (!pupil) {
+    if (send({ t: "reset" })) toast("Sekinroq so‘rovlari tozalandi");
+    return;
+  }
+  if (send({ t: "slow", on: !slow })) {
+    slow = !slow;
+    feedback();
+    if (slow) toast("So‘rov ustozga yuborildi");
+  }
+};
+function audioUI() {
+  const on = !!(pupil ? receiver : mic);
+  $("#audio").classList.toggle("active", on);
+  icon($("#audio i"), pupil ? "speaker" : on ? "mic" : "mute");
+  $("#audio span").textContent = pupil
+    ? on
+      ? "Ovoz bor"
+      : "Ovozni yoqish"
+    : on
+      ? "Mikrofon yoqilgan"
+      : "Mikrofon";
+  $("#audio").setAttribute("aria-pressed", String(on));
+}
+function failedVoice(msg) {
+  stopMic();
+  silence();
+  send({ t: "mic", on: false });
+  audioUI();
+  toast(msg);
+}
+async function toggleAudio() {
+  $("#audio").disabled = true;
+  try {
+    if (pupil) {
+      if (receiver) silence();
+      else await listen(failedVoice);
+    } else {
+      if (mic) stopMic();
+      else
+        await startMic((data) => {
+          if (online && ws.readyState === 1 && ws.bufferedAmount < 64000)
+            ws.send(data);
+        }, failedVoice);
+      send({ t: "mic", on: !!mic });
+    }
+  } catch (e) {
+    failedVoice(
+      e.name === "NotAllowedError"
+        ? "Brauzerda mikrofonga ruxsat bering"
+        : e.message,
+    );
+  } finally {
+    $("#audio").disabled = false;
+    audioUI();
+  }
+}
+$("#audio").onclick = async () => {
+  if (!pupil && !room) {
+    await begin(false);
+    if (!room) return;
+  }
+  await toggleAudio();
+};
+function handle(m) {
+  switch (m.t) {
+    case "focus":
+      if (pupil && m.n === page().n) {
+        page().focus = m.focus;
+        fit();
+      }
+      break;
+    case "asset":
+      if (page().aid === m.aid && !assets.has(m.aid)) showMedia(page());
+      break;
+    case "motion":
+      if (page().n === m.n && page().solids?.[m.i]) {
+        const [x, y, size, rx, ry] = m.p;
+        Object.assign(page().solids[m.i], { x, y, size, rx, ry });
+        paintSolid(m.i);
+      }
+      break;
+    case "solids":
+      if (page().n === m.n) {
+        page().solids = m.solids;
+        drawSolids(page(), $("#solidLayer"));
+        refreshButtons();
+      }
+      break;
+    case "solid":
+      if (page().n === m.n && page().solids?.[m.i]) {
+        page().solids[m.i] = m.s;
+        paintSolid(m.i);
+      }
+      break;
+    case "pose":
+      page().pose = m.pose;
+      applyPose();
+      break;
+    case "view":
+      page().view = m.view;
+      applyView();
+      break;
+    case "ready":
+      online = true;
+      publish();
+      send({ t: "mic", on: !!mic });
+      announceCamera();
+      started = room.start;
+      status("Jonli", true);
+      chatState();
+      break;
+    case "state":
+      online = true;
+      if (pupil) {
+        receiveCamera(m.cam);
+        hasHost = m.host;
+        voice = m.mic;
+        status(
+          !hasHost ? "Ustoz kutilmoqda" : voice ? "Jonli" : "Mikrofon o‘chiq",
+          hasHost,
+        );
+      }
+      locked = m.locked;
+      chatState();
+      break;
+    case "page":
+      if (m.n !== page().n || m.aid !== page().aid) resetPhone();
+      pages = [m];
+      pageNo = 0;
+      render(m.n, m.total);
+      break;
+    case "cancelInk":
+      preview = null;
+      $("#temp").replaceChildren();
+      refreshButtons();
+      break;
+    case "preview":
+      if (!m.start) preview = m.s;
+      else if (preview && preview.p.length === m.start) {
+        preview.p.push(...m.s.p);
+        if (preview.q && m.s.q) preview.q.push(...m.s.q);
+      } else break;
+      $("#hint").hidden = true;
+      $("#temp").replaceChildren();
+      shape(preview, $("#temp"));
+      break;
+    case "stroke":
+      preview = null;
+      $("#temp").replaceChildren();
+      page().ink.push(m.s);
+      shape(m.s, $("#strokes"));
+      refreshButtons();
+      break;
+    case "count":
+      students = m.users;
+      renderPeople();
+      $("#slow b").textContent = m.slow;
+      $("#slow").classList.toggle("active", m.slow > 0);
+      break;
+    case "history":
+      setTicket(m.ticket);
+      locked = m.locked;
+      chatState();
+      $("#messages").replaceChildren();
+      m.items.forEach((item) => message(item, true));
+      break;
+    case "chat":
+      message(m);
+      break;
+    case "delete":
+      for (const n of $("#messages").children)
+        if (n.dataset.id === m.id) n.remove();
+      break;
+    case "reset":
+      slow = false;
+      feedback();
+      break;
+    case "lower":
+      hand = false;
+      feedback();
+      break;
+    case "notice":
+      toast(m.text);
+      break;
+  }
+}
+function closeRoom(reason) {
+  online = false;
+  ended = true;
+  stopCamera();
+  setTicket(null);
+  uploaded.clear();
+  stopMic();
+  silence();
+  audioUI();
+  chatState();
+  started = 0;
+  if (teacherPreview) togglePreview();
+  status("Dars tugadi");
+  $("#time").textContent = "";
+  if (!pupil) {
+    sessionStorage.removeItem("smartboard.live");
+    room = null;
+    $("#invite span").textContent = "Jonli dars";
+    students = [];
+    renderPeople();
+    $("#slow b").textContent = "0";
+    $("#slow").classList.remove("active");
+    $("#messages").replaceChildren();
+    $("#chat b").hidden = true;
+    unread = 0;
+    panelOpen("");
+    $("#share").close();
+    toast(reason);
+    return;
+  }
+  $("#finish").textContent = reason;
+  $("#bye").textContent = "Bu oynani yopishingiz mumkin.";
+  if (!$("#done").open) $("#done").showModal();
+}
+let retry = 0;
+function connect() {
+  if (!room || ended) return;
+  status("Ulanmoqda…");
+  const socket = (ws = new WebSocket(
+    (location.protocol === "https:" ? "wss://" : "ws://") +
+      location.host +
+      "/ws/" +
+      room.rid,
+  ));
+  socket.binaryType = "arraybuffer";
+  socket.onopen = () => {
+    if (ws !== socket) return socket.close();
+    socket.send(
+      JSON.stringify(pupil ? { name: studentName } : { key: room.key }),
+    );
+  };
+  socket.onmessage = (e) => {
+    if (ws !== socket || ended) return;
+    retry = 0;
+    if (typeof e.data === "string") handle(JSON.parse(e.data));
+    else if (pupil) hear(e.data);
+  };
+  socket.onclose = (e) => {
+    if (ws !== socket || ended) return;
+    online = false;
+    setTicket(null);
+    chatState();
+    if ([4400, 4403, 4404, 4409, 4410, 4429].includes(e.code)) {
+      closeRoom(
+        {
+          4400: "Sahifa yoki xabar hajmini kichraytiring",
+          4403: "Ruxsat yo‘q",
+          4404: "Xona topilmadi",
+          4409: "Dars boshqa oynada ochildi",
+          4410: "Dars tugadi",
+          4429: "Xona to‘ldi",
+        }[e.code],
+      );
+      return;
+    }
+    status("Qayta ulanmoqda…");
+    if (pupil) toast("Aloqa tiklanmoqda…");
+    slow = hand = false;
+    feedback();
+    setTimeout(
+      () => {
+        if (ws === socket) connect();
+      },
+      Math.min(7000, 700 * 2 ** retry++),
+    );
+  };
+}
+function invite() {
+  $("#link").value = location.origin + "/s/" + room.rid;
+  $("#copy").textContent = "Havolani nusxalash";
+  $("#share").showModal();
+}
+async function begin(show = true) {
+  if (location.protocol === "file:") {
+    toast("Jonli dars uchun SmartBoard serverini ishga tushiring.");
+    return;
+  }
+  if (room) {
+    if (show) invite();
+    return;
+  }
+  if ($("#invite").disabled) return;
+  $("#invite").disabled = true;
+  try {
+    let resp = await fetch("/api/rooms", { method: "POST" });
+    if (resp.status === 403) {
+      const pin = prompt("Ustoz uchun kirish kodi");
+      if (!pin) return;
+      resp = await fetch("/api/rooms", {
+        method: "POST",
+        headers: { "X-Pin": pin },
+      });
+    }
+    if (!resp.ok)
+      throw Error(
+        resp.status === 403 ? "Kirish kodi xato" : "Xona yaratilmadi",
+      );
+    room = { ...(await resp.json()), start: Date.now() };
+    ended = false;
+    sessionStorage.setItem("smartboard.live", JSON.stringify(room));
+    $("#invite span").textContent = "Taklif qilish";
+    connect();
+    if (show) invite();
+  } catch (e) {
+    toast(e.message);
+  } finally {
+    $("#invite").disabled = false;
+  }
+}
+$("#invite").onclick = () => begin();
+$("#copy").onclick = async () => {
+  try {
+    await navigator.clipboard.writeText($("#link").value);
+    $("#copy").textContent = "Nusxalandi";
+  } catch {
+    $("#link").select();
+    $("#copy").textContent = "Havolani qo‘lda nusxalang";
+  }
+};
+$("#end").onclick = () => {
+  if (pupil) {
+    if (!confirm("Darsdan chiqasizmi?")) return;
+    closeRoom("Darsdan chiqdingiz");
+    ws?.close();
+    return;
+  }
+  if (!room) {
+    toast("Jonli dars boshlanmagan");
+    return;
+  }
+  if (!online) {
+    toast("Ulanish tiklangach, darsni tugating.");
+    return;
+  }
+  if (
+    confirm(
+      "Barcha o‘quvchilar uchun dars tugatilsinmi? Daftar shu qurilmada qoladi.",
+    )
+  )
+    send({ t: "end" });
+};
+$("#join").oncancel = $("#done").oncancel = (e) => e.preventDefault();
+$("#joinForm").onsubmit = (e) => {
+  e.preventDefault();
+  studentName = $("#name").value.trim();
+  if (!studentName) return;
+  mutedVideo = $("#noVideo").checked;
+  $("#join").close();
+  room = { rid: location.pathname.split("/")[2] };
+  connect();
+  toggleAudio();
+};
+if (location.protocol === "file:") {
+  document.body.classList.add("offline");
+  for (const n of document.querySelectorAll("footer button:not(#camButton)"))
+    n.hidden = true;
+  $("#invite").hidden = true;
+  status("Mustaqil doska");
+
+  room = null;
+}
+if (pupil) {
+  $("#hint").textContent = "Ustoz doskasi";
+  $("#end span").textContent = "Chiqish";
+  $("#join").showModal();
+  for (const item of document.querySelectorAll("header,footer,.tools,#pages")) {
+    item.inert = true;
+    item.hidden = true;
+  }
+} else if (room) {
+  $("#invite span").textContent = "Taklif qilish";
+  restored.then(connect);
+}
+setInterval(() => {
+  if (started) {
+    const s = Math.floor((Date.now() - started) / 1000);
+    $("#time").textContent =
+      Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+  }
+}, 1000);
+audioUI();
+chatState();
+renderPeople();

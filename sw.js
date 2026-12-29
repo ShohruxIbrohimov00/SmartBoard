@@ -1,0 +1,50 @@
+// Only the teacher application shell. No live requests, room URLs or documents.
+const version = "smartboard-shell-05a";
+const files = [
+  "/",
+  "/web/board.css",
+  ...[
+    "board",
+    "tablet",
+    "geometry",
+    "spacemath",
+    "vertical",
+    "camera",
+    "notebook",
+    "audio",
+    "snap",
+    "pcm",
+  ].map((s) => "/web/" + s + ".js"),
+  ...["model.mjs", "pdf.min.mjs", "pdf.worker.min.mjs", "pdf-lib.min.js"].map(
+    (s) => "/web/vendor/" + s,
+  ),
+];
+self.addEventListener("install", (e) =>
+  e.waitUntil(caches.open(version).then((cache) => cache.addAll(files))),
+);
+self.addEventListener("activate", (e) =>
+  e.waitUntil(
+    (async () => {
+      for (const k of await caches.keys())
+        if (k.startsWith("smartboard-shell-") && k !== version)
+          await caches.delete(k);
+      await self.clients.claim();
+    })(),
+  ),
+);
+self.addEventListener("fetch", (e) => {
+  const url = new URL(e.request.url);
+  if (
+    e.request.method !== "GET" ||
+    url.origin !== self.location.origin ||
+    url.search ||
+    !files.includes(url.pathname)
+  )
+    return;
+  e.respondWith(
+    (async () => {
+      const c = await caches.open(version);
+      return (await c.match(url.pathname)) || fetch(e.request);
+    })(),
+  );
+});
