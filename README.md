@@ -92,6 +92,17 @@ python3 -m venv .venv
 
 ## Haqiqiy planshet va telefonlar
 
+### Shu Wi-Fi tarmog‘ida, domensiz
+
+Windows’da `web-sinov.bat` ni ikki marta bosing. U kutubxonalarni o‘rnatadi, HTTPS serverni ochadi, manzil va ustoz kodini ko‘rsatadi. Ustoz planshetda shu manzilni ochib, kodni kiritadi, o‘quvchilar taklif havolasi orqali kiradi.
+
+- Windows Firewall so‘rasa, faqat xususiy (Private) tarmoqqa ruxsat bering.
+- Sertifikat o‘zimizniki, shuning uchun brauzer birinchi safar ogohlantiradi. Bu rejimda internetsiz qayta ochilish va ilova sifatida o‘rnatish ishlamasligi mumkin.
+- Ustoz ham, taklif havolasi ham chiqqan manzildan ochilsin. `127.0.0.1` dan olingan havola boshqa qurilmada ochilmaydi.
+- Boshqa shahardagi o‘quvchilar kira olmaydi. Buning uchun quyidagi domenli usul kerak.
+
+### Internet orqali
+
 Boshqa qurilmalar uchun domen, HTTPS va WebSocket proksisi kerak. Ustoz kodini BOARD_PIN muhit o‘zgaruvchisida belgilang. Bu kod faqat yangi xona ochishni cheklaydi. O‘quvchi havolasini olgan har kim istalgan ism bilan kira oladi. Pullik xizmat uchun pastdagi «Ustoz hisoblari, Telegram bot va obuna» bo‘limiga qarang.
 
 Bitta manzildan 10 daqiqada 20 tagacha xona ochiladi, ustoz kodini 10 marta xato kiritish mumkin. Bir maktabda ustozlar ko‘p bo‘lsa, ROOMS_PER_IP qiymatini oshiring. `/health` manzili server ishlayotganini bildiradi. Jurnal terminalga chiqadi, unda ism, xabar va kalitlar yo‘q.

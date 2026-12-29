@@ -11,3 +11,6 @@ node_modules
 **/__pycache__
 *_test.py
 testkit.py
+try_web.py
+requirements-try.txt
+web-sinov.bat
