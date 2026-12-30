@@ -11,7 +11,14 @@ const GRAPH_FUNCS = {
   atan: Math.atan, arctg: Math.atan,
   sqrt: Math.sqrt, abs: Math.abs, ln: Math.log, lg: Math.log10, log: Math.log10,
   exp: Math.exp,
+  arcctg: (x) => Math.PI / 2 - Math.atan(x), arccot: (x) => Math.PI / 2 - Math.atan(x),
+  sec: (x) => 1 / Math.cos(x), cosec: (x) => 1 / Math.sin(x), csc: (x) => 1 / Math.sin(x),
+  arcsec: (x) => Math.acos(1 / x), arccosec: (x) => Math.asin(1 / x),
+  // These two are written with their degree or base: root_3(x), log_2(x).
+  root: null,
 };
+const nthRoot = (x, n) =>
+  x < 0 && Math.abs(n % 2) === 1 ? -Math.pow(-x, 1 / n) : Math.pow(x, 1 / n);
 
 // Turns a formula into { fn(x, params), params }. Nothing is ever run as code.
 function compileFormula(source) {
@@ -23,6 +30,7 @@ function compileFormula(source) {
     .replace(/[×·]/g, "*")
     .replace(/[:÷]/g, "/")
     .replace(/π/g, "pi")
+    .replace(/∛/g, "root_3 ")
     .replace(/√/g, "sqrt")
     .replace(/,/g, ".")
     .replace(/\s+/g, " ")
@@ -42,7 +50,7 @@ function compileFormula(source) {
       const name = names.find((n) => rest.startsWith(n)) || (rest.startsWith("pi") ? "pi" : rest[0]);
       tokens.push({ name });
       i += name.length;
-    } else if ("+-*/^()|".includes(rest[0])) {
+    } else if ("+-*/^()|_".includes(rest[0])) {
       tokens.push({ op: rest[0] });
       i++;
     } else throw Error("Tushunarsiz belgi: " + rest[0]);
@@ -120,8 +128,13 @@ function compileFormula(source) {
     if (t.name === "x") return (x) => x;
     if (t.name === "pi") return () => Math.PI;
     if (t.name === "e") return () => Math.E;
-    const f = GRAPH_FUNCS[t.name];
-    if (f) {
+    if (t.name in GRAPH_FUNCS) {
+      let f = GRAPH_FUNCS[t.name],
+        low = null;
+      if ((t.name === "log" || t.name === "root") && is("_")) {
+        at++;
+        low = atom();
+      } else if (t.name === "root") throw Error("Ildiz darajasi kerak: root_3(x)");
       // sin^2 x means (sin x)^2.
       let n = null;
       if (is("^")) {
@@ -133,13 +146,18 @@ function compileFormula(source) {
       else {
         // sin 2x is the sine of the whole product.
         arg = power();
-        while (tokens[at]?.name !== undefined && !GRAPH_FUNCS[tokens[at].name]) {
+        while (tokens[at]?.name !== undefined && !(tokens[at].name in GRAPH_FUNCS)) {
           const a = arg,
             b = power();
           arg = (x, p) => a(x, p) * b(x, p);
         }
       }
-      return n ? (x, p) => Math.pow(f(arg(x, p)), n(x, p)) : (x, p) => f(arg(x, p));
+      const value = !low
+        ? (x, p) => f(arg(x, p))
+        : t.name === "root"
+          ? (x, p) => nthRoot(arg(x, p), low(x, p))
+          : (x, p) => Math.log(arg(x, p)) / Math.log(low(x, p));
+      return n ? (x, p) => Math.pow(value(x, p), n(x, p)) : value;
     }
     if (t.name === "y") throw Error("y faqat chap tomonda bo‘ladi: y = …");
     params.add(t.name);
@@ -217,7 +235,7 @@ function graphTurns(f, xs, ys) {
 
 // The plot is drawn W = 800 wide and then scaled into its window, like a picture.
 const GRAPH_W = 800,
-  GRAPH_BAR = 44;
+  GRAPH_BADGE = 72; // A folded graph, in page units.
 function graphView(g) {
   const [x = 0, y = 0, span = 14] = g.v || [];
   return [x, y, limit(span || 14, 0.4, 400)];
@@ -365,6 +383,10 @@ function drawPlot(g, h, target) {
     const shown = String(source)
       .replace(/^\s*(y|[fg]\s*\(\s*x\s*\))\s*=/i, "")
       .trim()
+      .replace(/log_(\d)/g, (_, d) => "log" + "₀₁₂₃₄₅₆₇₈₉"[d])
+      .replace(/root_3/g, "∛")
+      .replace(/sqrt/g, "√")
+      .replace(/pi/g, "π")
       .replace(/\^2/g, "²")
       .replace(/\^3/g, "³")
       .replace(/\*/g, "·")
@@ -377,29 +399,36 @@ function drawPlot(g, h, target) {
   });
 }
 
-// The whole window: a bar to hold it by, and the plot under it.
+// The window of a graph, or the badge it folds into.
 function graphShape(s, target) {
   const [x, y, u, v] = s.p,
     wide = Math.max(1, Math.abs(u - x)),
     tall = Math.max(1, Math.abs(v - y)),
-    h = Math.max(GRAPH_BAR + 40, Math.round((GRAPH_W * tall) / wide));
+    folded = !!s.g?.min,
+    w = folded ? 72 : GRAPH_W,
+    h = folded ? 72 : Math.max(100, Math.round((GRAPH_W * tall) / wide));
   const node = svgNode("g", {}),
     frame = svgNode("svg", {
       x: Math.min(x, u),
       y: Math.min(y, v),
       width: wide,
       height: tall,
-      viewBox: `0 0 ${GRAPH_W} ${h}`,
+      viewBox: `0 0 ${w} ${h}`,
       preserveAspectRatio: "none",
-    }),
-    plot = svgNode("svg", { x: 0, y: GRAPH_BAR, width: GRAPH_W, height: h - GRAPH_BAR });
-  frame.append(svgNode("rect", { width: GRAPH_W, height: h, fill: "white" }), plot);
-  drawPlot(s.g || {}, h - GRAPH_BAR, plot);
-  frame.append(
-    svgNode("path", { d: `M0 0H${GRAPH_W}V${GRAPH_BAR}H0Z`, fill: "#3159e9" }),
-    svgNode("path", { d: "M376 17h48M376 27h48", stroke: "white", "stroke-width": 4, "stroke-linecap": "round" }),
-    svgNode("rect", { width: GRAPH_W, height: h, fill: "none", stroke: "#3159e9", "stroke-width": 4 }),
-  );
+    });
+  if (folded)
+    frame.append(
+      svgNode("rect", { x: 3, y: 3, width: 66, height: 66, rx: 16, fill: "#334155" }),
+      svgNode("path", { d: "M18 14V56H60", fill: "none", stroke: "#94a3b8", "stroke-width": 3, "stroke-linecap": "round" }),
+      svgNode("path", { d: "M24 22Q38 76 58 20", fill: "none", stroke: "white", "stroke-width": 4.5, "stroke-linecap": "round" }),
+    );
+  else {
+    const plot = svgNode("svg", { x: 0, y: 0, width: GRAPH_W, height: h });
+    frame.append(svgNode("rect", { width: GRAPH_W, height: h, fill: "white" }), plot);
+    drawPlot(s.g || {}, h, plot);
+    frame.append(svgNode("rect", { width: GRAPH_W, height: h, fill: "none", stroke: "#64748b", "stroke-width": 2.5 }));
+  }
+  node.dataset.graph = s.id;
   node.append(frame);
   target.append(node);
   return node;

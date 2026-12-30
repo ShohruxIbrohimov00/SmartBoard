@@ -187,7 +187,7 @@ Yozuvlar ro‘yxatidagi yuklab olish belgisi yangi oyna ochadi. Video shu qurilm
 
 ### Funksiya grafigi
 
-Asboblar qatoridagi grafik tugmasi betga kichik grafik oynasini qo‘yadi, uni yechim oynasi ichiga va PDF bet ustiga ham qo‘yish mumkin. Ko‘k sarlavhasidan tortib suriladi, o‘ng pastki burchagidan kattalashtiriladi; sarlavhaga tegilsa sozlamalari ochiladi. `x^2 - 4x + 3`, `kx + b`, `sin 2x`, `|x - 1|`, `sqrt x`, `1/x` kabi formulalar yozilgan zahoti chiziladi, bitta oynada to‘rttagacha. Harflar uchun surgich chiqadi, ildizlar, uchlar va kesishish nuqtalari ko‘rsatiladi. Ustiga qalam bilan yozish mumkin. Lasso bilan nusxalanadi va o‘chiriladi. Aylana va `x = 3` kabi tenglamalar hozircha yo‘q.
+Asboblar qatoridagi grafik tugmasi betga kichik grafik oynasini qo‘yadi, uni yechim oynasi ichiga va PDF bet ustiga ham qo‘yish mumkin. Chap yuqori burchagidagi tutqichdan tortib suriladi; tutqichga tegilsa sozlamalar va klaviatura bitta oynada ochiladi. Tanlangan grafikni istalgan joyidan surish, sariq burchagidan kattalashtirish mumkin. Yechim kabi kichik belgiga yig‘ib qo‘yiladi va tegilsa qayta ochiladi. `x^2 - 4x + 3`, `kx + b`, `sin 2x`, `|x - 1|`, `sqrt x`, `1/x` kabi formulalar yozilgan zahoti chiziladi, bitta oynada to‘rttagacha. Harflar uchun surgich chiqadi, ildizlar, uchlar va kesishish nuqtalari ko‘rsatiladi. Ustiga qalam bilan yozish mumkin. Lasso bilan nusxalanadi va o‘chiriladi. Formula qatori ochilganda tizim klaviaturasi o‘rniga pastda matematik klaviatura chiqadi (`arcsin`, `arcctg`, `sec`, `log_2(x)`, `root_3(x)` ham bor), **Qoidalar** tugmasida yozish qoidalari. Aylana va `x = 3` kabi tenglamalar hozircha yo‘q.
 
 ### Videoga olish rejimi
 

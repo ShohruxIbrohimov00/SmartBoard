@@ -41,7 +41,26 @@ function drawPage(node, a) {
   drawPaper(a, paper);
   svg.append(paper);
   drawSolids(a, svg);
-  for (const s of a.ink) shape(s, svg);
+  for (const s of a.ink) {
+    const shown = shape(s, svg);
+    if (s.k !== "graph" || !s.g.min) continue;
+    let node = shown,
+      open = false;
+    const toggle = () => {
+      open = !open;
+      const [x, y] = s.p,
+        [wide, tall] = s.g.size || [600, 450],
+        h = a.h || 900,
+        left = Math.max(0, Math.min(x, 1600 - wide)),
+        top = Math.max(0, Math.min(y, h - tall)),
+        { min, size, ...g } = s.g;
+      const next = shape(open ? { ...s, p: [left, top, left + wide, top + tall], g } : s, svg);
+      node.replaceWith(next);
+      node = next;
+      next.onclick = toggle;
+    };
+    node.onclick = toggle;
+  }
   svg.append(marks);
   node.append(svg);
   const size = limit((30 * 1600) / Math.max(1, node.clientWidth), 20, 150);

@@ -692,7 +692,8 @@ async function exportPDF() {
         if (s.k === "img" || s.k === "text" || s.k === "graph") {
           const data = await objectImage(s);
           if (!data) continue;
-          const [x, y, u, v] = s.p;
+          let [x, y, u, v] = s.p;
+          if (s.g?.min) [u, v] = [x + (s.g.size?.[0] || 600), y + (s.g.size?.[1] || 450)];
           sheet.drawImage(
             data.type === "image/png"
               ? await doc.embedPng(await data.arrayBuffer())
@@ -766,6 +767,12 @@ async function exportPDF() {
   }
 }
 async function graphPicture(s) {
+  if (s.g.min) {
+    const [x, y] = s.p,
+      [wide, tall] = s.g.size || [600, 450],
+      { min, size, ...g } = s.g;
+    s = { ...s, p: [x, y, x + wide, y + tall], g };
+  }
   const [x, y, u, v] = s.p,
     wide = Math.abs(u - x),
     tall = Math.abs(v - y),

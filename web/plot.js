@@ -7,23 +7,34 @@ let graphID = null, // The selected graph.
   graphTimer = 0;
 const graphStroke = () => page().ink.find((s) => s.k === "graph" && s.id === graphID);
 
-// The frame and the corner to pull, round the selected graph. Students never see them.
+// What only the teacher sees: a handle on every open graph, and a frame with a corner to
+// pull round the selected one.
 function drawGraphFrame() {
   board.querySelector("#graphFrame")?.remove();
-  const s = graphStroke();
-  if (!s) return;
-  const [x, y, u, v] = s.p,
-    frame = svgNode("g", { id: "graphFrame", "pointer-events": "none" });
-  frame.append(
-    svgNode("rect", { x: x - px(5), y: y - px(5), width: u - x + px(10), height: v - y + px(10), rx: px(5), fill: "none", stroke: "#f59e0b", "stroke-width": px(2.5) }),
-    svgNode("circle", { cx: u, cy: v, r: px(11), fill: "#f59e0b", stroke: "white", "stroke-width": px(2.5) }),
-  );
+  const list = page().ink.filter((s) => s.k === "graph" && !s.g.min);
+  if (!list.length) return;
+  const frame = svgNode("g", { id: "graphFrame", "pointer-events": "none" });
+  for (const s of list) {
+    const [x, y, u, v] = s.p,
+      on = s.id === graphID,
+      color = on ? "#f59e0b" : "#64748b";
+    if (on)
+      frame.append(
+        svgNode("rect", { x, y, width: u - x, height: v - y, fill: "none", stroke: color, "stroke-width": px(3) }),
+        svgNode("circle", { cx: u, cy: v, r: px(11), fill: color, stroke: "white", "stroke-width": px(2.5) }),
+      );
+    const dot = px(3.6);
+    frame.append(svgNode("circle", { cx: x, cy: y, r: px(13), fill: color, stroke: "white", "stroke-width": px(2.5) }));
+    for (const [i, j] of [[-1, -1], [1, -1], [-1, 1], [1, 1]])
+      frame.append(svgNode("circle", { cx: x + i * dot, cy: y + j * dot, r: px(1.8), fill: "white" }));
+  }
   board.append(frame);
 }
 function showGraph() {
   const s = graphStroke();
   if (!s) graphID = null;
-  ui.set({ graph: s ? s.g : null, ...(s ? {} : { graphPan: false }) });
+  // A folded graph has no settings until it is opened.
+  ui.set({ graph: s && !s.g.min ? s.g : null, ...(s ? {} : { graphPan: false }) });
   drawGraphFrame();
 }
 // After the page is drawn again, undo or another page may have taken the graph away.
@@ -134,40 +145,66 @@ function homeGraph() {
   setGraph({ v: [0, 0, 14] }, true);
 }
 
-// The bar of a graph moves it and the corner resizes it, whatever tool is in hand.
-// Elsewhere the pen writes on it. This listens before the pen does.
+// Folded to a badge, the graph leaves the page free and keeps its size for later.
+function foldGraph() {
+  const g = graphStroke();
+  if (!g) return;
+  const [x, y, u, v] = g.p;
+  // Big enough for a finger also in a narrow solution window.
+  const side = round2(Math.max(GRAPH_BADGE, px(44)));
+  changeGraph({ p: [x, y, x + side, y + side], g: { ...g.g, min: true, size: [u - x, v - y] } }, true);
+  deselectGraph();
+}
+function openGraph(id) {
+  selectGraph(id);
+  const g = graphStroke();
+  if (!g?.g.min) return;
+  const [wide, tall] = g.g.size || [600, 450],
+    [x, y] = g.p,
+    [dx, dy] = stayInside([x, y, x + wide, y + tall], 0, 0),
+    { min, size, ...rest } = g.g;
+  changeGraph({ p: [x + dx, y + dy, x + dx + wide, y + dy + tall].map(round2), g: rest }, true);
+}
+
+// The handle of a graph selects and moves it with any tool. A selected graph is dragged
+// by any part of it, like a solid; otherwise the pen writes on it. This listens first.
 addEventListener(
   "pointerdown",
   (e) => {
     if (pupil || teacherPreview || e.button !== 0 || !e.target.closest?.("#paper")) return;
     const at = localPoint(e.clientX, e.clientY),
-      within = (s, pad = 0) => at.x >= s.p[0] - pad && at.x <= s.p[2] + pad && at.y >= s.p[1] - pad && at.y <= s.p[3] + pad,
+      within = (s) => at.x >= s.p[0] && at.x <= s.p[2] && at.y >= s.p[1] && at.y <= s.p[3],
+      near = (x, y) => Math.hypot(at.x - x, at.y - y) < px(22),
+      graphs = page().ink.filter((s) => s.k === "graph"),
       selected = graphStroke();
-    const corner = selected && Math.hypot(at.x - selected.p[2], at.y - selected.p[3]) < px(24);
-    const hit = corner ? selected : page().ink.findLast((s) => s.k === "graph" && within(s));
+    const corner = !!selected && near(selected.p[2], selected.p[3]),
+      handle = !corner && graphs.findLast((s) => !s.g.min && near(s.p[0], s.p[1])),
+      badge = !corner && !handle && graphs.findLast((s) => s.g.min && within(s)),
+      hit = corner ? selected : handle || badge || (selected && within(selected) ? selected : null);
     if (!hit) {
       if (selected) deselectGraph();
       return;
     }
-    const [x, y, u, v] = hit.p,
-      bar = Math.max(((u - x) * GRAPH_BAR) / GRAPH_W, px(30)),
-      held = at.y <= y + bar,
-      pan = ui.state.graphPan && hit === selected && !held && !corner;
-    if (!corner && !held && !pan) {
-      if (selected && hit !== selected) deselectGraph();
-      return;
-    }
     e.stopPropagation();
     e.preventDefault();
-    if (hit !== selected) selectGraph(hit.id);
-    const id = e.pointerId,
+    if (!badge && hit !== selected) selectGraph(hit.id);
+    else if (badge) {
+      graphID = hit.id;
+      showGraph();
+    }
+    const [x, y, u, v] = hit.p,
+      id = e.pointerId,
+      pan = ui.state.graphPan && hit === selected && !corner && !handle,
       [cx, cy, span] = graphView(hit.g);
+    let moved = false;
     const move = (m) => {
       if (m.pointerId !== id) return;
       const to = localPoint(m.clientX, m.clientY);
       let dx = to.x - at.x,
         dy = to.y - at.y;
-      if (!dx && !dy) return;
+      // A finger that only taps moves a little.
+      if (!moved && Math.hypot(dx, dy) < px(6)) return;
+      moved = true;
       if (corner) {
         const wide = limit(u - x + dx, 200, 1600 - x),
           tall = limit(v - y + dy, 150, (page().h || 900) - y);
@@ -187,6 +224,7 @@ addEventListener(
       removeEventListener("pointerup", end, true);
       removeEventListener("pointercancel", end, true);
       commitGraph();
+      if (badge && !moved && m.type === "pointerup") openGraph(graphID);
     };
     addEventListener("pointermove", move, true);
     addEventListener("pointerup", end, true);

@@ -95,6 +95,7 @@ function send(data) {
   return true;
 }
 function refreshButtons() {
+  if (!pupil) drawGraphFrame();
   ui.set({ canUndo: undo.length > 0, canRedo: redo.length > 0 });
   $("#hint").hidden = !!(
     page().aid ||

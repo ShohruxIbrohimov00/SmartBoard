@@ -70,7 +70,7 @@ type State = {
   paper: string;
   paperTone: string;
   paperFixed: boolean;
-  graph: { f: string[]; p: Record<string, number>; v: number[]; pts: boolean } | null;
+  graph: { f: string[]; p: Record<string, number>; v: number[]; pts: boolean; min?: boolean; size?: number[] } | null;
   graphPan: boolean;
   canUndo: boolean;
   canRedo: boolean;
@@ -195,6 +195,7 @@ declare function setGraph(change: Partial<NonNullable<UIState["graph"]>>, done?:
 declare function commitGraph(): void;
 declare function deselectGraph(): void;
 declare function removeGraph(): void;
+declare function foldGraph(): void;
 declare function zoomGraph(k: number): void;
 declare function homeGraph(): void;
 declare function clearPage(): void;
