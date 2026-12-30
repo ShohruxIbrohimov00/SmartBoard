@@ -241,13 +241,13 @@ async function exportMP4({ audio = "aac", fps = 30, progress = () => {} } = {}) 
     if (!trails.length) return;
     ctx.save();
     onBoard(scale, origin);
-    ctx.strokeStyle = ctx.shadowColor = "#ff2d2d";
     ctx.lineCap = ctx.lineJoin = "round";
-    ctx.shadowBlur = 3 * scale;
+    ctx.shadowBlur = Math.min(3, (lasers.at(-1)?.w || 4) / 3) * scale;
     for (const m of trails) {
       const age = (ms - m.ms) / 1300;
       ctx.globalAlpha = age < 0.4 ? 1 - age / 4 : 1.5 * (1 - age);
-      ctx.lineWidth = m.w || 8;
+      ctx.lineWidth = m.w || 4;
+      ctx.strokeStyle = ctx.shadowColor = /^#[0-9a-f]{6}$/i.test(m.c) ? m.c : "#ff2d2d";
       ctx.stroke(new Path2D("M" + m.p.map(Number).join(" ") + (m.p.length === 2 ? "l.1 0" : "")));
     }
     ctx.restore();

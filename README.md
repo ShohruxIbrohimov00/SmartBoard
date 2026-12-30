@@ -17,7 +17,7 @@ Ustoz yozadi va gapiradi. O‘quvchilar havoladan kirib tinglashadi, ustoz qabul
 - **Kattalashtirib yozish:** PDF yoki rasmni ikki barmoq bilan 5 martagacha kattalashtiring. Yangi chiziq ekranda bir xil qalinlikda chiqadi, ya’ni betga nisbatan ingichkaroq bo‘ladi va mayda yozish mumkin. Oldingi yozuvlar bet bilan birga kattalashadi. ⋯ menyusidagi belgi bilan o‘chirish mumkin.
 - **O‘chirg‘ich:** «Qisman o‘chirish» faqat tegilgan joyni, «Butun chiziq» chiziqning hammasini oladi. Stilusning yon tugmasi yoki orqa uchi ham o‘chiradi, agar brauzer uni uzatsa.
 - **Belgilash (lasso):** yozuvni o‘rab chizing yoki ustiga teging. Keyin suring, burchagidan kattalashtiring, rang tugmasi bilan rangini almashtiring, ko‘paytiring, nusxalab boshqa betga qo‘ying yoki o‘chiring. 3D jismlar va PDF foni belgilanmaydi.
-- **Lazer:** o‘quvchilar qizil iz ko‘radi, u o‘zi yo‘qoladi va daftarda qolmaydi.
+- **Lazer:** qalinligi (uch xil) va rangi (besh xil) sahifa tepasidan tanlanadi. O‘quvchilar xuddi shu izni ko‘radi, u o‘zi yo‘qoladi va daftarda qolmaydi.
 - **↶ va ↷** har bir bet uchun alohida ishlaydi, boshqa betga o‘tib qaytsangiz ham saqlanadi. Sahifa yangilansa tarix tozalanadi.
 - Klaviatura: Ctrl+Z, Ctrl+Y, Ctrl+C, Ctrl+V, Ctrl+D, Delete, Esc.
 

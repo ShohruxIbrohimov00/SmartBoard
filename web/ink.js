@@ -9,6 +9,8 @@ const toolPrefs = {
   text: 40,
   steady: true,
   whole: false,
+  laser: 4,
+  laserColor: "#ff2d2d",
 };
 const zoomNow = () => page().view?.[0] || 1;
 const round2 = (n) => Math.round(n * 100) / 100;
@@ -491,26 +493,31 @@ function setupSelection() {
 }
 
 // Laser: students see a trail that fades. Nothing is stored.
-function laserTrail(p, w) {
+function laserTrail(p, w, c) {
   if (!Array.isArray(p) || p.length < 2) return;
   const node = svgNode("path", {
     d: "M" + p.map(Number).join(" ") + (p.length === 2 ? "l.1 0" : ""),
-    "stroke-width": Number(w) || 8,
+    "stroke-width": Number(w) || 4,
   });
+  const color = /^#[0-9a-f]{6}$/i.test(c) ? c : "#ff2d2d";
+  node.style.stroke = color;
+  // The glow grows with the line, or a thin trail would still look thick.
+  node.style.filter = `drop-shadow(0 0 ${Math.min(3, (Number(w) || 4) / 3)}px ${color})`;
   $("#laserLayer").append(node);
   setTimeout(() => node.remove(), 1300);
 }
 function laserStep(final = false) {
   const p = draft.p,
-    w = onScreen(9);
+    w = onScreen(toolPrefs.laser),
+    c = toolPrefs.laserColor;
   const seen = draft.seen ?? 0;
   if (p.length > seen) {
-    laserTrail(p.slice(Math.max(0, seen - 2)), w);
+    laserTrail(p.slice(Math.max(0, seen - 2)), w, c);
     draft.seen = p.length;
   }
   if (final || performance.now() - lastDraw > 65) {
     if (p.length > from) {
-      send({ t: "laser", n: surfaceName(), w, p: p.slice(Math.max(0, from - 2)) });
+      send({ t: "laser", n: surfaceName(), w, c, p: p.slice(Math.max(0, from - 2)) });
       from = p.length;
     }
     lastDraw = performance.now();
@@ -531,6 +538,8 @@ function sizeUI() {
     penSize: toolPrefs.pen,
     steady: toolPrefs.steady,
     whole: toolPrefs.whole,
+    laserSize: toolPrefs.laser,
+    laserColor: toolPrefs.laserColor,
   });
 }
 function contextUI() {
@@ -556,8 +565,11 @@ function setupInk() {
   if (pupil) return;
   try {
     const saved = JSON.parse(localStorage.getItem("smartboard.tools")) || {};
-    for (const k of ["pen", "marker", "erase", "text"])
+    if (/^#[0-9a-f]{6}$/i.test(saved.laserColor)) toolPrefs.laserColor = saved.laserColor;
+    for (const k of ["pen", "marker", "erase", "text", "laser"])
       if (saved[k] > 0 && saved[k] <= 80) toolPrefs[k] = saved[k];
+    // A thickness remembered from the older, wider set.
+    if (![2, 4, 8].includes(toolPrefs.laser)) toolPrefs.laser = 4;
     for (const k of ["steady", "whole"])
       if (typeof saved[k] === "boolean") toolPrefs[k] = saved[k];
   } catch {}

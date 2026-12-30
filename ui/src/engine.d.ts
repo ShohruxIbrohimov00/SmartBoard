@@ -72,6 +72,8 @@ type State = {
   paperFixed: boolean;
   graph: { f: string[]; p: Record<string, number>; v: number[]; pts: boolean; min?: boolean; size?: number[] } | null;
   graphPan: boolean;
+  laserSize: number;
+  laserColor: string;
   canUndo: boolean;
   canRedo: boolean;
   picked: boolean;
@@ -173,7 +175,7 @@ declare const SpaceMath: {
 // Tools
 declare function setTool(id: string): void;
 declare function useColor(c: string): void;
-declare function setToolPref(name: string, value: number | boolean): void;
+declare function setToolPref(name: string, value: number | boolean | string): void;
 declare function undoStep(): void;
 declare function redoStep(): void;
 declare function copyPicked(): void;

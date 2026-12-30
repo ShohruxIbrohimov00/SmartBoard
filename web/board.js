@@ -687,7 +687,7 @@ function handle(m) {
       shape(preview, $("#temp"));
       break;
     case "laser":
-      if (page().n === m.n) laserTrail(m.p, m.w);
+      if (page().n === m.n) laserTrail(m.p, m.w, m.c);
       break;
     case "edit":
       if (page().n !== m.n) break;

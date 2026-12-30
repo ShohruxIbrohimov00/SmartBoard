@@ -257,19 +257,52 @@ export function Toolbar() {
     </div>
   );
 }
+const lasers: [number, string][] = [[2, "Kichik"], [4, "O‘rtacha"], [8, "Katta"]];
+const laserColors: [string, string][] = [
+  ["#ff2d2d", "Qizil"],
+  ["#16c60c", "Yashil"],
+  ["#2f7bff", "Ko‘k"],
+  ["#ff9f0a", "To‘q sariq"],
+  ["#d633ff", "Binafsha"],
+];
 // Options of the tool in hand, over the top edge of the page.
 export function ToolOptions() {
   const tool = useUI((s) => s.tool),
     whole = useUI((s) => s.whole),
     picked = useUI((s) => s.picked),
-    clip = useUI((s) => s.clip);
-  if (tool !== "erase" && tool !== "lasso") return null;
+    clip = useUI((s) => s.clip),
+    laserSize = useUI((s) => s.laserSize),
+    laserColor = useUI((s) => s.laserColor);
+  if (tool !== "erase" && tool !== "lasso" && tool !== "laser") return null;
   return (
     <div
       id="context"
       className="no-bar absolute inset-x-0 top-2 mx-auto flex w-fit max-w-[96%] items-center gap-1 overflow-x-auto rounded-2xl border border-line bg-white p-1 shadow-float"
     >
-      {tool === "erase" ? (
+      {tool === "laser" ? (
+        <>
+          {lasers.map(([size, label], i) => (
+            <Button key={size} data-laser-size={size} size="icon" aria-label={label} title={label} on={laserSize === size} onClick={() => setToolPref("laser", size)}>
+              <i className="rounded-full" style={{ width: 6 + i * 5, height: 6 + i * 5, background: laserColor }} />
+            </Button>
+          ))}
+          <Line />
+          {laserColors.map(([color, label]) => (
+            <button
+              key={color}
+              type="button"
+              data-laser-color={color}
+              aria-label={label}
+              title={label}
+              aria-pressed={laserColor === color}
+              onClick={() => setToolPref("laserColor", color)}
+              className="grid size-10 shrink-0 place-items-center"
+            >
+              <i className={cn("size-[21px] rounded-full ring-offset-2", laserColor === color && "ring-2 ring-blue")} style={{ background: color }} />
+            </button>
+          ))}
+        </>
+      ) : tool === "erase" ? (
         <>
           <Button id="erasePart" size="sm" on={!whole} onClick={() => setToolPref("whole", false)}>
             Qisman o‘chirish
