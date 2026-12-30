@@ -710,7 +710,7 @@ async function exportPDF() {
           continue;
         }
         const color = rgb(
-          ...s.c
+          ...(darkTone(a.tone) && !a.aid && s.c === BLACK_INK ? CHALK : s.c)
             .slice(1)
             .match(/../g)
             .map((x) => parseInt(x, 16) / 255),
@@ -718,7 +718,11 @@ async function exportPDF() {
         const scratch = document.createDocumentFragment(),
           node = shape(s, scratch);
         const dash = s.d ? { borderDashArray: dashes(s).map((n) => n * scale) } : {};
-        if (s.k === "tick") {
+        if (s.k === "len") {
+          const { text, at } = lengthMark(s),
+            size = s.w * 5.5;
+          sheet.drawText(text, { x: (at[0] - size * 0.28 * text.length) * scale, y: (h - at[1] - size * 0.35) * scale, size: size * scale, color });
+        } else if (s.k === "tick") {
           sheet.drawSvgPath(node.getAttribute("d"), { x: 0, y: h * scale, scale, borderColor: color, borderWidth: s.w * 0.8 * scale });
         } else if (s.k === "point" || s.k === "angle") {
           const mark = s.k === "angle" ? angleMarks(s) : null,
@@ -744,7 +748,9 @@ async function exportPDF() {
             color,
           });
         } else if (s.k === "circle") {
-          const get = (k) => Number(node.getAttribute(k));
+          const round = node.tagName === "g" ? node.querySelector("circle") : node,
+            get = (k) => Number(round.getAttribute(k));
+          if (s.r) sheet.drawCircle({ x: get("cx") * scale, y: (h - get("cy")) * scale, size: s.w * 0.9 * scale, color });
           sheet.drawCircle({
             x: get("cx") * scale,
             y: (h - get("cy")) * scale,
@@ -756,7 +762,16 @@ async function exportPDF() {
         } else {
           if (s.e && s.k === "line")
             sheet.drawSvgPath(lineEnds(s), { x: 0, y: h * scale, scale, borderColor: color, borderWidth: s.w * scale });
-          sheet.drawSvgPath(s.e && s.k === "line" ? node.firstChild.getAttribute("d") : node.getAttribute("d"), {
+          if (s.t)
+            sheet.drawSvgPath(figureMarks(s), { x: 0, y: h * scale, scale, borderColor: color, borderWidth: s.w * 0.75 * scale });
+          if (s.r) {
+            const marks = constructionMarks(s),
+              pen = { x: 0, y: h * scale, scale, borderColor: color };
+            sheet.drawSvgPath(marks.solid, { ...pen, borderWidth: s.w * 0.75 * scale });
+            if (marks.dashed)
+              sheet.drawSvgPath(marks.dashed, { ...pen, borderWidth: s.w * 0.6 * scale, borderDashArray: [s.w * 2 * scale, s.w * 2.5 * scale] });
+          }
+          sheet.drawSvgPath(node.tagName === "g" ? node.querySelector("path").getAttribute("d") : node.getAttribute("d"), {
             x: 0,
             y: h * scale,
             scale,
@@ -817,7 +832,9 @@ async function graphPicture(s) {
 }
 function exportPaper(a, sheet, scale, h) {
   const { rgb, StandardFonts } = window.PDFLib;
-  const ink = { color: rgb(0.8, 0.85, 0.93), thickness: 0.5 };
+  const dark = darkTone(a.tone),
+    faint = dark ? { color: rgb(1, 1, 1), opacity: 0.14 } : {};
+  const ink = { color: rgb(0.8, 0.85, 0.93), thickness: 0.5, ...faint };
   const line = (x, y, u, v, style = ink) =>
     sheet.drawLine({
       ...style,
@@ -832,6 +849,7 @@ function exportPaper(a, sheet, scale, h) {
           y: (h - y) * scale,
           size: 2.6 * scale,
           color: rgb(0.7, 0.76, 0.86),
+          ...(dark ? { color: rgb(1, 1, 1), opacity: 0.35 } : {}),
         });
     return;
   }
@@ -843,9 +861,9 @@ function exportPaper(a, sheet, scale, h) {
   for (let y = 0; y < h; y += 40) line(0, y, 1600, y);
   if (a.grid !== "axes") return;
   const { lines, numbers } = axesOf(h),
-    dark = { color: rgb(0.35, 0.42, 0.55), thickness: 2.5 * scale },
+    axis = { color: dark ? rgb(0.76, 0.8, 0.88) : rgb(0.35, 0.42, 0.55), thickness: 2.5 * scale },
     font = sheet.doc.embedStandardFont(StandardFonts.Helvetica);
-  for (const l of lines) line(...l, dark);
+  for (const l of lines) line(...l, axis);
   for (const [x, y, raw] of numbers) {
     const text = raw.replace("−", "-"),
       size = 21 * scale;
@@ -854,7 +872,7 @@ function exportPaper(a, sheet, scale, h) {
       y: (h - y) * scale,
       size,
       font,
-      color: dark.color,
+      color: axis.color,
     });
   }
 }

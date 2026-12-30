@@ -34,6 +34,7 @@ solidGroups["Aylanish jismlari"] = [
   "ellipsoid",
 ];
 solidGroups["Muntazam"] = ["tetra", "cube", "octa", "dodeca", "icosa"];
+solidGroups["Tekislik va chiziq"] = ["perp", "three", "pierce", "dihedral", "cross", "parallel", "skew", "axes"].map((n) => "space-" + n);
 let solidSelected = -1,
   solidMode = "turn",
   solidDrag = null,
@@ -42,7 +43,9 @@ let solidSelected = -1,
   cubeTimer,
   wheelTimer;
 function solidDefault(kind, color = 0) {
-  return { kind, color, rx: 0.39, ry: -0.56, hidden: true };
+  const s = { kind, color, rx: 0.39, ry: -0.56, hidden: true };
+  // A figure of space is read by its letters.
+  return kind.startsWith("space-") ? { ...s, show: { names: 1 } } : s;
 }
 function paintSolid(i) {
   const s = page().solids?.[i],
@@ -724,8 +727,12 @@ function queueCube() {
 // Reuse the projected paths so PDF pages retain vector faces and outlines.
 function exportSolids(a, sheet, scale, h) {
   const { rgb, LineCapStyle } = window.PDFLib;
-  const readColor = (value) =>
-    rgb(...value.match(/\d+/g).map((n) => Number(n) / 255));
+  const chalk = darkTone(a.tone) && !a.aid,
+    lighter = new Map(chalk ? SpaceMath.chalked() : []),
+    readColor = (value, figure) => {
+      const shown = chalk && value === "rgb(24,44,80)" ? "rgb(244,246,251)" : (figure && lighter.get(value)) || value;
+      return rgb(...shown.match(/\d+/g).map((n) => Number(n) / 255));
+    };
   for (const s of a.solids) {
     const g = document.createElementNS("http://www.w3.org/2000/svg", "g");
     placeSolid(s, g);
@@ -746,7 +753,7 @@ function exportSolids(a, sheet, scale, h) {
       if (stroke)
         Object.assign(opts, {
           borderWidth: Number(path.getAttribute("stroke-width")),
-          borderColor: readColor(stroke),
+          borderColor: readColor(stroke, s.kind.startsWith("space-")),
         });
       if (path.hasAttribute("stroke-dasharray")) opts.borderDashArray = [3, 3];
       if (fill) opts.color = readColor(fill);
@@ -754,9 +761,9 @@ function exportSolids(a, sheet, scale, h) {
     }
     for (const t of g.querySelectorAll("text")) {
       const size = (Number(t.getAttribute("font-size")) * s.size * scale) / 200,
-        font = (sheet.serif ||= sheet.doc.embedStandardFont(
-          window.PDFLib.StandardFonts.TimesRomanBold,
-        )),
+        greek = /[α-ω]/.test(t.textContent),
+        face = greek ? "Symbol" : "TimesRomanBold",
+        font = (sheet[face] ||= sheet.doc.embedStandardFont(window.PDFLib.StandardFonts[face])),
         text = t.textContent.replace("₁", "1");
       sheet.drawText(text, {
         x:
@@ -765,7 +772,7 @@ function exportSolids(a, sheet, scale, h) {
         y: (h - s.y - (t.getAttribute("y") * s.size) / 200) * scale,
         size,
         font,
-        color: readColor(t.getAttribute("fill")),
+        color: readColor(t.getAttribute("fill"), s.kind.startsWith("space-")),
       });
     }
   }

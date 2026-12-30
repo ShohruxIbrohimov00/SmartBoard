@@ -1,3 +1,4 @@
+import { useCallback, useState } from "react";
 import {
   BookOpen,
   ChevronLeft,
@@ -30,7 +31,50 @@ const tones: [string, string][] = [
   ["#e8f6ec", "Yashil"],
   ["#e7f1fd", "Ko‘k"],
   ["#fdecef", "Pushti"],
+  ["#14171c", "Qora doska"],
+  ["#1f4a3a", "Yashil doska"],
 ];
+const rainbow = "conic-gradient(#e44249,#f8b82b,#059675,#235bf5,#7c3aed,#e44249)";
+const toneDot = (on: boolean) => cn("size-9 rounded-full border border-line", on && "ring-2 ring-blue ring-offset-1");
+// Any colour at all. The last one chosen stays in the row, on this device.
+function OwnTone({ tone }: { tone: string }) {
+  const [saved, setSaved] = useState(() => localStorage.getItem("paperTone") || "");
+  // "change" comes once, when the choice is made: each movement in the picker would fill the undo list.
+  const ref = useCallback((input: HTMLInputElement | null) => {
+    if (!input) return;
+    input.onchange = () => {
+      localStorage.setItem("paperTone", input.value);
+      setSaved(input.value);
+      setTone(input.value);
+    };
+  }, []);
+  return (
+    <>
+      {saved && (
+        <button
+          type="button"
+          data-tone={saved}
+          aria-label="Saqlangan rang"
+          title="Saqlangan rang"
+          aria-pressed={tone === saved}
+          className={toneDot(tone === saved)}
+          style={{ background: saved }}
+          onClick={() => setTone(saved)}
+        />
+      )}
+      <label title="Boshqa rang" className={cn(toneDot(false), "relative cursor-pointer")} style={{ background: rainbow }}>
+        <input
+          ref={ref}
+          id="ownTone"
+          type="color"
+          aria-label="Boshqa rang"
+          defaultValue={saved || "#20242c"}
+          className="absolute inset-0 size-full cursor-pointer opacity-0"
+        />
+      </label>
+    </>
+  );
+}
 // Applies to what is being written on: the page, or the solution window over it.
 function Paper() {
   const paper = useUI((s) => s.paper),
@@ -52,7 +96,7 @@ function Paper() {
             {name}
           </Button>
         ))}
-        <div className="mt-1 flex justify-between border-t border-line pt-2">
+        <div className="mt-1 grid grid-cols-5 justify-items-center gap-2 border-t border-line pt-3">
           {tones.map(([color, name]) => (
             <button
               key={color}
@@ -61,11 +105,12 @@ function Paper() {
               aria-label={name}
               title={name}
               aria-pressed={tone === color}
-              className={cn("size-9 rounded-full border border-line", tone === color && "ring-2 ring-blue ring-offset-1")}
+              className={toneDot(tone === color)}
               style={{ background: color || "white" }}
               onClick={() => setTone(color)}
             />
           ))}
+          <OwnTone tone={tone} />
         </div>
       </div>
     </Pop>

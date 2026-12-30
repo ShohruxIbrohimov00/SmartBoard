@@ -3,12 +3,10 @@ import {
   ChartSpline,
   Circle,
   CircleDot,
-  CornerRightUp,
   DraftingCompass,
   Equal,
   Gauge,
   Ruler,
-  Tally2,
   Eraser,
   Highlighter,
   ImagePlus,
@@ -18,7 +16,6 @@ import {
   Redo2,
   Shapes,
   Slash,
-  Square,
   Triangle,
   TriangleRight,
   Type,
@@ -30,6 +27,16 @@ import { useState } from "react";
 import { Button, cn, IconButton, Pop, PopClose, Tip, useUI } from "./kit";
 
 type Tool = [id: string, label: string, icon: LucideIcon];
+// School constructions have no icons in the set, so they are drawn here.
+function glyph(d: string) {
+  return function Glyph({ size = 20 }: { size?: number }) {
+    return (
+      <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+        <path d={d} />
+      </svg>
+    );
+  };
+}
 const tools: Tool[] = [
   ["pen", "Qalam", Pencil],
   ["marker", "Marker", Highlighter],
@@ -39,17 +46,53 @@ const tools: Tool[] = [
   ["text", "Matn yozish", Type],
   ["note", "Yechim varag‘i: misol yoniga metka qo‘yish", MapPinPlus],
 ];
-const shapes: Tool[] = [
-  ["line", "Kesma", Slash],
-  ["rect", "To‘rtburchak", Square],
-  ["tri", "Uchburchak", Triangle],
-  ["circle", "Aylana", Circle],
-  ["compass", "Sirkul: markazdan tortib chizish", DraftingCompass],
-  ["point", "Nuqta: A, B, C … (qayta tegilsa harf joyi aylanadi)", CircleDot],
-  ["angle", "Burchak: uchi, keyin ikki tomoniga teging", TriangleRight],
-  ["tick", "Teng tomonlar belgisi", Tally2],
-  ["perp", "Perpendikulyar: asos tomon, keyin nuqta", CornerRightUp],
-  ["para", "Parallel: asos tomon, keyin torting", Equal],
+const figure = (id: string, label: string, d: string): Tool => [id, label, glyph(d) as LucideIcon];
+// Grouped as a lesson goes: what to draw, then what to build on it.
+const groups: [string, Tool[]][] = [
+  [
+    "Chizish",
+    [
+      ["line", "Kesma", Slash],
+      ["circle", "Aylana", Circle],
+      ["compass", "Sirkul: markazdan tortib chizish", DraftingCompass],
+      ["point", "Nuqta: A, B, C … (qayta tegilsa harf joyi aylanadi)", CircleDot],
+    ],
+  ],
+  [
+    "Uchburchak va to‘rtburchak",
+    [
+      ["tri", "Ixtiyoriy uchburchak", Triangle],
+      figure("iso", "Teng yonli uchburchak", "M12 4L5 20H19ZM7 11L10 12.5M17 11L14 12.5"),
+      figure("eq", "Teng tomonli uchburchak", "M12 4L3 20H21ZM6 11.5L9 13M18 11.5L15 13M12 18V22"),
+      figure("right", "To‘g‘ri burchakli uchburchak", "M4 4V20H20ZM4 16H8V20"),
+      figure("square", "Kvadrat", "M5 5H19V19H5ZM5 15H9V19"),
+      figure("rect", "To‘g‘ri to‘rtburchak", "M3 7H21V17H3ZM3 14H6V17"),
+      figure("pgram", "Parallelogramm", "M7 6H22L17 18H2Z"),
+      figure("rhombus", "Romb", "M12 3L21 12L12 21L3 12Z"),
+      figure("trap", "Trapetsiya", "M7 7H17L22 18H2Z"),
+      figure("quad", "Ixtiyoriy to‘rtburchak", "M6 5L20 8L17 19L3 17Z"),
+    ],
+  ],
+  [
+    "Yasash",
+    [
+      ["angle", "Burchak belgisi", TriangleRight],
+      figure("med", "Mediana", "M3 20H21L9 4ZM9 4L12 20M7.5 18V22M16.5 18V22"),
+      figure("bis", "Bissektrisa", "M21 20H3L17 4M3 20L20 11M9 14.5Q11 15 11.5 16.5M11.8 17Q12.5 18 12 20"),
+      figure("perp", "Balandlik (perpendikulyar)", "M3 20H21M12 20V4M12 15H17V20"),
+      figure("mid", "O‘rta chiziq", "M12 3L3 21H21ZM7.5 12H16.5"),
+      ["para", "Parallel to‘g‘ri chiziq", Equal],
+      figure("tan", "Urinma", "M12 7a7 7 0 1 0 .1 0M3 7H21M12 7V14"),
+      figure("in", "Ichki chizilgan aylana", "M12 3L2 21H22ZM12 11a4.5 4.5 0 1 0 .1 0"),
+      figure("out", "Tashqi chizilgan aylana", "M12 3a9 9 0 1 0 .1 0M12 3L4.5 17H19.5Z"),
+      figure("len", "Tomon uzunligi", "M3 17H21M3 13V21M21 13V21M9 9L15 3M15 9L9 3"),
+    ],
+  ],
+];
+const shapes: Tool[] = groups.flatMap(([, list]) => list);
+const instruments: Tool[] = [
+  ["ruler", "Chizg‘ich", Ruler],
+  ["protractor", "Transportir", Gauge],
 ];
 const colors = [
   ["#182c50", "Qora"],
@@ -146,36 +189,41 @@ function ShapeTools() {
         </Button>
       }
     >
-      <div className="grid grid-cols-6 gap-1">
-        {shapes.map((s) => (
-          <PopClose asChild key={s[0]}>
-            <Button
-              id={"tool-" + s[0]}
-              size="icon"
-              on={tool === s[0]}
-              aria-label={s[1]}
-              title={s[1]}
-              onClick={() => {
-                setTool(s[0]);
-                setLast(s);
-              }}
-            >
-              <ShapeIcon tool={s} />
-            </Button>
-          </PopClose>
+      <div className="max-h-[52vh] w-[266px] overflow-y-auto">
+        {groups.map(([title, list]) => (
+          <div key={title}>
+            <p className="px-1 text-xs text-soft">{title}</p>
+            <div className="grid grid-cols-6 gap-1">
+              {list.map((s) => (
+                <PopClose asChild key={s[0]}>
+                  <Button
+                    id={"tool-" + s[0]}
+                    size="icon"
+                    on={tool === s[0]}
+                    aria-label={s[1]}
+                    title={s[1]}
+                    onClick={() => {
+                      setTool(s[0]);
+                      setLast(s);
+                    }}
+                  >
+                    <ShapeIcon tool={s} />
+                  </Button>
+                </PopClose>
+              ))}
+            </div>
+          </div>
         ))}
-        {(
-          [
-            ["ruler", "Chizg‘ich", Ruler],
-            ["protractor", "Transportir", Gauge],
-          ] as Tool[]
-        ).map((s) => (
-          <PopClose asChild key={s[0]}>
-            <Button id={"add-" + s[0]} size="icon" aria-label={s[1]} title={s[1]} onClick={() => insertInstrument(s[0])}>
-              <ShapeIcon tool={s} />
-            </Button>
-          </PopClose>
-        ))}
+        <p className="px-1 text-xs text-soft">Asboblar</p>
+        <div className="grid grid-cols-6 gap-1">
+          {instruments.map((s) => (
+            <PopClose asChild key={s[0]}>
+              <Button id={"add-" + s[0]} size="icon" aria-label={s[1]} title={s[1]} onClick={() => insertInstrument(s[0])}>
+                <ShapeIcon tool={s} />
+              </Button>
+            </PopClose>
+          ))}
+        </div>
       </div>
       <LineOptions />
     </Pop>
@@ -215,6 +263,9 @@ function Colors() {
     ink = useUI((s) => s.color),
     beam = useUI((s) => s.laserColor),
     color = laser ? beam : ink,
+    tone = useUI((s) => s.paperTone),
+    // On a dark sheet the black pen writes white, and its dot says so.
+    chalk = !!tone && [0.299, 0.587, 0.114].reduce((n, k, i) => n + k * parseInt(tone.substr(1 + i * 2, 2), 16), 0) < 128,
     list = laser ? laserColors : colors,
     pick = (c: string) => (laser ? setToolPref("laserColor", c) : useColor(c)),
     [own, setOwn] = useState("#e86f1c"),
@@ -222,7 +273,9 @@ function Colors() {
   const dot = "size-[21px] rounded-full ring-offset-2 ring-offset-white";
   return (
     <div id="colors" className="flex items-center">
-      {list.map(([c, label]) => (
+      {list.map(([c, name]) => {
+        const label = chalk && c === "#182c50" ? "Oq" : name;
+        return (
         <Tip key={c} text={label}>
           <button
             aria-label={label}
@@ -232,11 +285,16 @@ function Colors() {
           >
             <i
               className={cn(dot, c === color && "ring-2")}
-              style={{ background: c, ["--tw-ring-color" as string]: c }}
+              style={
+                chalk && c === "#182c50"
+                  ? { background: "#f4f6fb", border: "1px solid #94a3b8", ["--tw-ring-color" as string]: "#94a3b8" }
+                  : { background: c, ["--tw-ring-color" as string]: c }
+              }
             />
           </button>
         </Tip>
-      ))}
+      );
+      })}
       <label
         title="Boshqa rang"
         className="relative grid h-10 w-[33px] cursor-pointer place-items-center rounded-lg @max-[1010px]:w-[30px]"

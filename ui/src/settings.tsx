@@ -7,7 +7,7 @@ export const papers: [string, string][] = [
   ["lines", "Chiziqli"],
   ["dots", "Nuqtali"],
   ["axes", "Koordinata tekisligi"],
-  ["plain", "Oq"],
+  ["plain", "Bo‘sh"],
 ];
 export function Settings() {
   const paper = useUI((s) => s.paper),

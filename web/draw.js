@@ -85,6 +85,35 @@ function shape(s, target) {
   if (s.k === "angle") return angleShape(s, target);
   if (s.k === "tick") return tickShape(s, target);
   if (s.k === "measure") return measureShape(s, target);
+  if (s.k === "len") return lengthShape(s, target);
+  if (s.t && s.k === "poly") {
+    const group = svgNode("g", {});
+    target.append(group);
+    const { t, ...plain } = s;
+    shape(plain, group);
+    group.append(svgNode("path", { d: figureMarks(s), fill: "none", stroke: s.c, "stroke-width": s.w * 0.75, "stroke-linecap": "round", "stroke-linejoin": "round" }));
+    return group;
+  }
+  if (s.r && s.k === "circle") {
+    const group = svgNode("g", {});
+    target.append(group);
+    const { r, ...plain } = s;
+    shape(plain, group);
+    group.append(svgNode("circle", { cx: (s.p[0] + s.p[2]) / 2, cy: (s.p[1] + s.p[3]) / 2, r: s.w * 0.9, fill: s.c }));
+    return group;
+  }
+  if (s.r && s.k === "line") {
+    const group = svgNode("g", {});
+    target.append(group);
+    const { r, ...plain } = s;
+    shape(plain, group);
+    const marks = constructionMarks(s),
+      pen = { fill: "none", stroke: s.c, "stroke-linecap": "round", "stroke-linejoin": "round" };
+    group.append(svgNode("path", { ...pen, d: marks.solid, "stroke-width": s.w * 0.75 }));
+    if (marks.dashed)
+      group.append(svgNode("path", { ...pen, d: marks.dashed, "stroke-width": s.w * 0.6, "stroke-dasharray": `${s.w * 2} ${s.w * 2.5}` }));
+    return group;
+  }
   if (s.e && s.k === "line") {
     const group = svgNode("g", {});
     target.append(group);
@@ -281,6 +310,150 @@ function tickShape(s, target) {
   return node;
 }
 
+// The signs a named figure carries: equal sides, right angles, parallel sides.
+function figureMarks(s) {
+  const pts = Array.from({ length: s.p.length / 2 }, (_, i) => [s.p[i * 2], s.p[i * 2 + 1]]),
+    n = pts.length,
+    w = s.w,
+    fmt = (v) => Math.round(v * 100) / 100,
+    path = (...list) => "M" + list.map((p) => fmt(p[0]) + " " + fmt(p[1])).join("L"),
+    side = (i) => [pts[i % n], pts[(i + 1) % n]],
+    ticks = (i, count) => tickLines({ p: side(i).flat(), n: count, w }).map((t) => path(...t)).join(""),
+    square = (i) => {
+      const c = pts[i],
+        one = pts[(i + 1) % n],
+        two = pts[(i + n - 1) % n],
+        k = Math.min(w * 3.6, Math.hypot(one[0] - c[0], one[1] - c[1]) / 3, Math.hypot(two[0] - c[0], two[1] - c[1]) / 3),
+        go = (p) => {
+          const long = Math.hypot(p[0] - c[0], p[1] - c[1]) || 1;
+          return [c[0] + ((p[0] - c[0]) * k) / long, c[1] + ((p[1] - c[1]) * k) / long];
+        },
+        x = go(one),
+        y = go(two);
+      return path(x, [x[0] + y[0] - c[0], x[1] + y[1] - c[1]], y);
+    },
+    arrows = (from, to, count) => {
+      const t = Math.atan2(to[1] - from[1], to[0] - from[0]);
+      return Array.from({ length: count }, (_, i) => {
+        const shift = (i - (count - 1) / 2) * w * 2.4,
+          mid = [(from[0] + to[0]) / 2 + shift * Math.cos(t), (from[1] + to[1]) / 2 + shift * Math.sin(t)],
+          at = (a) => [mid[0] + w * 3 * Math.cos(t + a), mid[1] + w * 3 * Math.sin(t + a)];
+        return path(at(2.5), mid, at(-2.5));
+      }).join("");
+    };
+  if (s.t === "eq") return ticks(0, 1) + ticks(1, 1) + ticks(2, 1);
+  if (s.t === "iso") return ticks(0, 1) + ticks(2, 1);
+  if (s.t === "right") return square(0);
+  if (s.t === "rect") return square(0) + square(1) + square(2) + square(3);
+  if (s.t === "square") return square(0) + ticks(0, 1) + ticks(1, 1) + ticks(2, 1) + ticks(3, 1);
+  if (s.t === "rhombus") return ticks(0, 1) + ticks(1, 1) + ticks(2, 1) + ticks(3, 1);
+  if (s.t === "pgram") return arrows(pts[0], pts[1], 1) + arrows(pts[3], pts[2], 1) + arrows(pts[1], pts[2], 2) + arrows(pts[0], pts[3], 2);
+  if (s.t === "trap") return arrows(pts[0], pts[1], 1) + arrows(pts[3], pts[2], 1);
+  return "";
+}
+
+// What a construction says about the figure, drawn from the points it was built on.
+function constructionMarks(s) {
+  const a = s.p.slice(0, 2),
+    d = s.p.slice(-2),
+    b = s.q.slice(0, 2),
+    c = s.q.slice(2, 4),
+    w = s.w,
+    n = (v) => Math.round(v * 100) / 100,
+    path = (...pts) => "M" + pts.map((p) => n(p[0]) + " " + n(p[1])).join("L"),
+    way = (from, to) => Math.atan2(to[1] - from[1], to[0] - from[0]),
+    at = (p, angle, far) => [p[0] + far * Math.cos(angle), p[1] + far * Math.sin(angle)],
+    long = (p, q) => Math.hypot(q[0] - p[0], q[1] - p[1]),
+    ticks = (from, to) => tickLines({ p: [...from, ...to], n: s.m, w }).map((t) => path(...t)).join(""),
+    square = (corner, one, two) => {
+      const k = Math.min(w * 4.5, long(corner, one) * 0.5, long(corner, two) * 0.5),
+        x = at(corner, way(corner, one), k),
+        y = at(corner, way(corner, two), k);
+      return path(x, [x[0] + y[0] - corner[0], x[1] + y[1] - corner[1]], y);
+    };
+  let solid = "",
+    dashed = "";
+  if (s.r === "mid") {
+    // q holds the vertex and an end of one side, then the same for the other.
+    const [v, one, , two] = Array.from({ length: 4 }, (_, i) => s.q.slice(i * 2, i * 2 + 2)),
+      half = (from, to, count) => tickLines({ p: [...from, ...to], n: count, w }).map((t) => path(...t)).join(""),
+      next = (s.m % 3) + 1,
+      arrow = (from, to) => {
+        const mid = [(from[0] + to[0]) / 2, (from[1] + to[1]) / 2],
+          t = way(one, two);
+        return path(at(mid, t + 2.5, w * 3), mid, at(mid, t - 2.5, w * 3));
+      };
+    return { solid: half(v, a, s.m) + half(a, one, s.m) + half(v, d, next) + half(d, two, next) + arrow(a, d) + arrow(one, two), dashed };
+  }
+  if (s.r === "med") solid = ticks(b, d) + ticks(d, c);
+  else if (s.r === "bis") {
+    // Equal halves get equal arcs: one, two or three, to tell bisectors apart.
+    for (const [from, to] of [[b, d], [d, c]]) {
+      const one = way(a, from);
+      let turn = way(a, to) - one;
+      turn = Math.atan2(Math.sin(turn), Math.cos(turn));
+      for (let i = 0; i < s.m; i++) {
+        const r = Math.min(w * 8 + i * w * 2, long(a, d) * 0.6);
+        solid += path(...Array.from({ length: 13 }, (_, j) => at(a, one + (turn * j) / 12, r)));
+      }
+      const mid = one + turn / 2,
+        r = Math.min(w * 8, long(a, d) * 0.6);
+      solid += path(at(a, mid, r - w * 1.6), at(a, mid, r + (s.m - 1) * w * 2 + w * 1.6));
+    }
+  } else if (s.r === "alt") {
+    const far = long(d, b) > long(d, c) ? b : c,
+      other = far === b ? c : b;
+    solid = square(d, a, far);
+    // An obtuse triangle: the height falls on the side drawn further.
+    if (long(far, d) > long(far, other) + 1) dashed = path(other, d);
+  } else if (s.r === "par") {
+    const arrow = (from, to) => {
+      const mid = [(from[0] + to[0]) / 2, (from[1] + to[1]) / 2],
+        t = way(b, c);
+      return path(at(mid, t + 2.5, w * 3), mid, at(mid, t - 2.5, w * 3));
+    };
+    solid = arrow(a, d) + arrow(b, c);
+  } else {
+    // A tangent: the radius to the point of contact stands square on it.
+    const o = b,
+      t = s.r === "tan" ? c : d,
+      end = s.r === "tan" ? d : a;
+    dashed = path(o, t);
+    solid = square(t, o, end);
+    for (const q of [o, t]) solid += path(at(q, 0, w * 0.6), at(q, Math.PI / 2, w * 0.6), at(q, Math.PI, w * 0.6), at(q, -Math.PI / 2, w * 0.6), at(q, 0, w * 0.6));
+    if (s.r === "tanx") solid += ticks(a, d);
+  }
+  return { solid, dashed };
+}
+// The length of a side, in squares of the paper, or an unknown.
+function lengthMark(s) {
+  const [ax, ay, bx, by] = s.p,
+    long = Math.hypot(bx - ax, by - ay) || 1;
+  // The value stands on the upper side of the segment.
+  let nx = (by - ay) / long,
+    ny = -(bx - ax) / long;
+  if (ny > 0) [nx, ny] = [-nx, -ny];
+  return {
+    text: s.u ? ["x", "?"][s.u - 1] : String(Math.round((long / CELL) * 10) / 10).replace(".", ","),
+    at: [(ax + bx) / 2 + nx * s.w * 5, (ay + by) / 2 + ny * s.w * 5],
+  };
+}
+function lengthShape(s, target) {
+  const { text, at } = lengthMark(s),
+    node = svgNode("text", {
+      x: at[0],
+      y: at[1],
+      fill: s.c,
+      "font-size": s.w * 5.5,
+      "font-family": TEXT_FONT,
+      "text-anchor": "middle",
+      "dominant-baseline": "central",
+    });
+  node.textContent = text;
+  target.append(node);
+  return node;
+}
+
 // Instruments lie on the page like a real ruler. One cell of the squared paper is 40.
 const CELL = 40,
   RULER_WIDE = 76;
@@ -375,6 +548,11 @@ function textShape(s, target) {
 
 // Paper. page.grid is true (squares), "lines", "dots", "axes" or false (plain).
 let papers = 0;
+// The black pen, as the pen row, solids and graphs write it. On a dark sheet it shows as chalk.
+const BLACK_INK = "#182c50",
+  CHALK = "#f4f6fb";
+const darkTone = (tone) =>
+  !!tone && [0.299, 0.587, 0.114].reduce((sum, k, i) => sum + k * parseInt(tone.substr(1 + i * 2, 2), 16), 0) < 128;
 function drawPaper(a, target) {
   target.replaceChildren();
   const h = a.h || 900,
@@ -384,6 +562,21 @@ function drawPaper(a, target) {
   // The colour of the sheet.
   if (a.tone)
     target.append(svgNode("rect", { width: 1600, height: h, fill: a.tone }));
+  const dark = darkTone(a.tone);
+  if (dark) {
+    // A rule inside the drawing itself, so that copies of it (thumbnails, video) look the same.
+    // The strokes keep their colour: only the look changes, and it returns with a light sheet.
+    const chalk = svgNode("style", { class: "chalk" });
+    chalk.textContent = [
+      ["stroke", BLACK_INK, CHALK], ["fill", BLACK_INK, CHALK],
+      ["fill", "rgb(24,44,80)", CHALK], ["stroke", "white", a.tone],
+    ].map(([what, from, to]) => `svg:has(.chalk) [${what}="${from}"]{${what}:${to}}`).join("") +
+      SpaceMath.chalked()
+        .map(([from, to]) => ["stroke", "fill"].map((what) => `svg:has(.chalk) .spaceFig [${what}="${from}"]{${what}:${to}}`).join(""))
+        .join("");
+    // Round handles and instruments keep their white rim.
+    target.append(chalk);
+  }
   if (!kind) return;
   const id = "paper-" + ++papers,
     tall = kind === "lines" ? 60 : 40;
@@ -395,11 +588,11 @@ function drawPaper(a, target) {
   });
   pattern.append(
     kind === "dots"
-      ? svgNode("circle", { cx: 20, cy: 20, r: 2.6, fill: "#b4c3dc" })
+      ? svgNode("circle", { cx: 20, cy: 20, r: 2.6, fill: dark ? "rgba(255,255,255,.35)" : "#b4c3dc" })
       : svgNode("path", {
           d: kind === "lines" ? "M0 60H40" : "M40 0H0V40",
           fill: "none",
-          stroke: kind === "lines" ? "#b9c9e4" : "#ced9ec",
+          stroke: dark ? "rgba(255,255,255," + (kind === "lines" ? ".24)" : ".13)") : kind === "lines" ? "#b9c9e4" : "#ced9ec",
           "stroke-width": kind === "lines" ? 3 : 1.5,
         }),
   );
@@ -412,7 +605,7 @@ function drawPaper(a, target) {
     target.append(
       svgNode("path", {
         d: lines.map(([x, y, u, v]) => `M${x} ${y}L${u} ${v}`).join(""),
-        stroke: "#5a6c8c",
+        stroke: dark ? "#c3cde0" : "#5a6c8c",
         "stroke-width": 2.5,
         fill: "none",
         "stroke-linecap": "round",
@@ -424,7 +617,7 @@ function drawPaper(a, target) {
         y,
         "font-size": 21,
         "font-family": TEXT_FONT,
-        fill: "#5a6c8c",
+        fill: dark ? "#c3cde0" : "#5a6c8c",
         "text-anchor": "middle",
       });
       n.textContent = text;
@@ -465,6 +658,14 @@ function axesOf(h) {
 }
 
 const solidNames = new Map([
+  ["space-perp", "Perpendikulyar va og‘ma"],
+  ["space-three", "Uch perpendikulyar"],
+  ["space-pierce", "Chiziq tekislikni kesadi"],
+  ["space-dihedral", "Ikki yoqli burchak"],
+  ["space-cross", "Kesishuvchi tekisliklar"],
+  ["space-parallel", "Parallel tekisliklar"],
+  ["space-skew", "Ayqash to‘g‘ri chiziqlar"],
+  ["space-axes", "Koordinata o‘qlari"],
   ["cube", "Kub"],
   ["box", "To‘g‘ri burchakli parallelepiped"],
   ["skew", "Qiya parallelepiped"],

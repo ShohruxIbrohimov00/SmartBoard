@@ -17,18 +17,28 @@ const toast = ui.toast;
 let tool = "pen",
   color = "#182c50";
 const toolHints = {
-  angle: "Burchak: uchiga, keyin ikki tomoniga teging",
-  tick: "Tomonga teging: 1, 2, 3 chiziqcha, keyin o‘chadi",
-  perp: "Asos tomonga, keyin nuqtaga teging",
+  angle: "Burchak: ichiga, uchiga yaqin teging",
+  mid: "O‘rta chiziq: uchburchak burchagi ichiga, uchiga yaqin teging",
+  in: "Ichki chizilgan aylana: uchburchak ichiga teging",
+  out: "Tashqi chizilgan aylana: uchburchak ichiga teging",
+  perp: "Balandlik: asos tomonga, keyin uchga teging",
+  med: "Mediana: burchak ichiga, uchiga yaqin teging",
+  bis: "Bissektrisa: burchak ichiga, uchiga yaqin teging",
+  tan: "Urinma: aylanaga teging yoki undan tashqaridagi nuqtaga",
+  len: "Tomonga teging: uzunlik, x, ?, o‘chadi",
   para: "Asos tomonga teging, keyin nuqtadan torting",
   lasso: "Uchdan torting · uchga teging: burchaklar · gradusga teging: x, ?",
 };
+const toldHints = new Set();
 function setTool(id) {
   finishSolid();
-  dropAngle();
   dropSide();
   tool = id;
-  if (toolHints[id]) toast(toolHints[id]);
+  // Said once: a hint that returns at every change of tool only gets in the way.
+  if (toolHints[id] && !toldHints.has(id)) {
+    toldHints.add(id);
+    toast(toolHints[id]);
+  }
   moving = turning = false;
   ui.set({ tool });
   modeUI();
@@ -385,13 +395,13 @@ function hold() {
   }, 450);
 }
 function paint() {
-  if (!draft || ["erase", "note", "text", "point", "angle", "tick", "perp", "pick"].includes(draft.k)) return;
+  if (!draft || ["erase", "note", "text", "point", "angle", "perp", "pick", "med", "bis", "mid", "in", "out", "tan", "len"].includes(draft.k)) return;
   if (draft.k === "lasso") return drawLoop(draft.p);
   if (draft.k === "laser") return laserStep();
   hold();
   if (snapped) return;
   $("#temp").replaceChildren();
-  const drawn = draft.k === "compass" ? compassCircle(draft) : draft;
+  const drawn = asDrawn(draft);
   if (draft.k === "pen") paintWet(draft);
   else shape(drawn, $("#temp"));
   if (
@@ -406,7 +416,7 @@ function paint() {
       send({
         t: "preview",
         start,
-        s: draft.k === "compass" ? drawn : { ...draft, p: delta, q: draft.q?.slice(start / 2) },
+        s: drawn !== draft ? drawn : { ...draft, p: delta, q: draft.q?.slice(start / 2) },
       })
     )
       from = draft.p.length;
@@ -434,7 +444,7 @@ if (!pupil) {
       w: strokeWidth(),
       p: [],
     };
-    if (toolPrefs.dash && ["line", "rect", "tri", "circle", "compass", "para"].includes(draft.k)) draft.d = toolPrefs.dash;
+    if (toolPrefs.dash && ["line", "tri", "circle", "compass", "para", ...FIGURES].includes(draft.k)) draft.d = toolPrefs.dash;
     if (toolPrefs.ends && ["line", "para"].includes(draft.k)) draft.e = toolPrefs.ends;
     if (e.pointerType === "pen" && draft.k === "pen" && tabletPrefs.pressure) {
       draft.q = [];
@@ -484,13 +494,25 @@ if (!pupil) {
         }
         if (s.k === "laser" || s.k === "pick") return;
         delete s.rail;
-        if (s.k === "tick" || s.k === "perp") {
-          if (e.type === "pointerup") (s.k === "tick" ? tickSide : dropPerpendicular)(...s.p.slice(-2));
+        const onTap = {
+          angle: markAngle,
+          mid: (x, y) => cevian("mid", x, y),
+          in: (x, y) => roundTriangle("in", x, y),
+          out: (x, y) => roundTriangle("out", x, y),
+          perp: dropPerpendicular,
+          med: (x, y) => cevian("med", x, y),
+          bis: (x, y) => cevian("bis", x, y),
+          tan: tangent,
+          len: sideLength,
+        }[s.k];
+        if (onTap) {
+          if (e.type === "pointerup") onTap(...s.p.slice(-2));
           return refreshButtons();
         }
         if (s.k === "para") {
           if (s.p.length < 4 || Math.hypot(s.p.at(-2) - s.p[0], s.p.at(-1) - s.p[1]) < px(8)) return refreshButtons();
           s.k = "line";
+          Object.assign(s, { r: "par", q: [...sideRef], ratio: ((s.p.at(-2) - s.p[0]) * (sideRef[2] - sideRef[0]) + (s.p.at(-1) - s.p[1]) * (sideRef[3] - sideRef[1])) / ((sideRef[2] - sideRef[0]) ** 2 + (sideRef[3] - sideRef[1]) ** 2 || 1), m: 1, p: [...s.p.slice(0, 2), ...s.p.slice(-2)] });
           dropSide();
         }
         if (s.k === "note" || s.k === "text") {
@@ -503,17 +525,16 @@ if (!pupil) {
           if (e.type === "pointerup") finishLoop(s.p);
           return;
         }
-        if (s.k === "compass") {
-          s = compassCircle(s);
-          // A tap is not a circle.
-          if (s.p[2] - s.p[0] < px(8)) return refreshButtons();
+        if (s.k === "compass" || FIGURES.includes(s.k)) {
+          // A tap is neither a circle nor a figure.
+          if (s.p.length < 4 || Math.hypot(s.p.at(-2) - s.p[0], s.p.at(-1) - s.p[1]) < px(8)) return refreshButtons();
+          s = asDrawn(s);
         }
-        if (s.k === "point" || s.k === "angle") {
+        if (s.k === "point") {
           if (e.type !== "pointerup") return;
           const [x, y] = s.p.slice(-2);
-          if (s.k === "point" && turnName(x, y)) return refreshButtons();
-          s = s.k === "angle" ? angleTap(x, y) : { k: "point", p: snapPoint(x, y), c: s.c, w: s.w, text: pointName() };
-          if (!s) return;
+          if (turnName(x, y)) return refreshButtons();
+          s = { k: "point", p: snapPoint(x, y), c: s.c, w: s.w, text: pointName() };
         }
         remember();
         s.id = strokeID();

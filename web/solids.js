@@ -82,6 +82,106 @@ const SpaceMath = (() => {
           for (const z of c ? [-c, c] : [0]) out.push([x, y, z]);
       return out;
     });
+  // --- Figures of space: planes and lines with named points, for theorems rather than volumes.
+  // Each is small data: points, planes (four corners), lines, right angles and marked angles.
+  // A name that begins with "_" is a point without a letter.
+  const flat = (y, x = 1.2, z = 0.9) => [[-x, y, z], [x, y, z], [x, y, -z], [-x, y, -z]];
+  const DIHEDRAL = [Math.cos(0.95), Math.sin(0.95)];
+  const FIGURES_3D = {
+    perp: () => ({
+      points: { A: [-0.5, 1.3, 0], O: [-0.5, 0, 0], B: [0.75, 0, 0.45] },
+      planes: [flat(0)],
+      names: [[[0.98, 0, -0.7], "α"]],
+      lines: ["AO", "AB", "OB"],
+      right: ["OAB"],
+      arcs: [["B", "O", "A"]],
+      measure: "To‘g‘ri chiziq va tekislik orasida",
+    }),
+    three: () => ({
+      points: { A: [-0.6, 1.3, 0], O: [-0.6, 0, 0], B: [0.45, 0, 0], C: [0.45, 0, -0.75], D: [0.45, 0, 0.75] },
+      planes: [flat(0)],
+      names: [[[0.98, 0, -0.7], "α"]],
+      lines: ["AO", "AB", "OB", "CD"],
+      right: ["OAB", "BOD", "BAC"],
+      arcs: [["B", "O", "A"]],
+      measure: "To‘g‘ri chiziq va tekislik orasida",
+    }),
+    pierce: () => ({
+      points: { P: [-0.75, 1.1, 0.25], O: [0, 0, 0], Q: [0.6, -0.88, -0.2], H: [-0.75, 0, 0.25] },
+      planes: [flat(0)],
+      names: [[[0.98, 0, -0.7], "α"]],
+      lines: ["PQ", "PH", "HO"],
+      right: ["HPO"],
+      arcs: [["O", "H", "P"]],
+      measure: "To‘g‘ri chiziq va tekislik orasida",
+    }),
+    dihedral: () => {
+      const [c, s] = DIHEDRAL;
+      return {
+        points: { M: [0, 0, 1], N: [0, 0, -1], O: [0, 0, 0], A: [0.9, 0, 0], B: [0.9 * c, 0.9 * s, 0] },
+        planes: [
+          [[0, 0, 1], [1.25, 0, 1], [1.25, 0, -1], [0, 0, -1]],
+          [[0, 0, 1], [1.25 * c, 1.25 * s, 1], [1.25 * c, 1.25 * s, -1], [0, 0, -1]],
+        ],
+        names: [[[1.05, 0, -0.8], "α"], [[1.05 * c, 1.05 * s, -0.8], "β"]],
+        lines: ["MN", "OA", "OB"],
+        right: ["OAN", "OBN"],
+        arcs: [["O", "A", "B"]],
+        measure: "Ikki yoqli burchak",
+      };
+    },
+    cross: () => ({
+      points: { M: [0, 0, 0.9], N: [0, 0, -0.9] },
+      planes: [flat(0), [[0, -0.85, 0.9], [0, 0.85, 0.9], [0, 0.85, -0.9], [0, -0.85, -0.9]]],
+      names: [[[0.98, 0, -0.7], "α"], [[0, 0.68, -0.68], "β"]],
+      lines: ["MN"],
+    }),
+    parallel: () => ({
+      points: { A: [-0.7, 0.65, 0.2], B: [-0.2, -0.65, 0.2], C: [0.25, 0.65, -0.2], D: [0.75, -0.65, -0.2] },
+      planes: [flat(0.65), flat(-0.65)],
+      names: [[[0.98, 0.65, -0.7], "α"], [[0.98, -0.65, -0.7], "β"]],
+      lines: ["AB", "CD", "AC", "BD"],
+    }),
+    skew: () => ({
+      points: { A: [-1, 0, 0], B: [1, 0, 0], C: [0, 1, 0.8], D: [0, 1, -0.8], O: [0, 0, 0], K: [0, 1, 0] },
+      planes: [flat(0)],
+      names: [[[0.98, 0, -0.7], "α"]],
+      lines: ["AB", "CD", "OK"],
+      right: ["OKB", "KOC"],
+    }),
+    axes: () => ({
+      points: {
+        O: [0, 0, 0], x: [0, 0, 1.45], y: [1.45, 0, 0], z: [0, 1.35, 0],
+        M: [0.85, 0.95, 0.75], _1: [0.85, 0, 0.75], _2: [0.85, 0, 0], _3: [0, 0, 0.75],
+      },
+      planes: [[[0, 0, 1.1], [1.15, 0, 1.1], [1.15, 0, 0], [0, 0, 0]]],
+      lines: ["OM", "M_1", "_1_2", "_1_3", "O_1"],
+      arrows: ["Ox", "Oy", "Oz"],
+      right: ["_1M_2"],
+    }),
+  };
+  // "M_1" is the line from M to the point _1.
+  const ends = (text) => text.match(/_?[A-Za-z0-9]/g);
+  function spaceFigure(name) {
+    const d = (FIGURES_3D[name] || FIGURES_3D.perp)(),
+      keys = Object.keys(d.points),
+      corners = d.planes.flat();
+    return {
+      family: "space",
+      figure: d,
+      keys,
+      pts: [...keys.map((k) => d.points[k]), ...corners, ...(d.names || []).map((n) => n[0])],
+    };
+  }
+  // Once the points are fitted and stretched, each goes back to its name.
+  function namePoints(m) {
+    const d = m.figure,
+      at = m.keys.length;
+    m.points = Object.fromEntries(m.keys.map((k, i) => [k, { at: m.pts[i], name: k[0] === "_" ? "" : k }]));
+    m.planes = d.planes.map((_, i) => m.pts.slice(at + i * 4, at + i * 4 + 4));
+    m.labels = (d.names || []).map((n, i) => [m.pts[at + d.planes.length * 4 + i], n[1]]);
+  }
+
   // family: prism (two equal or similar bases), pyramid, regular, round
   function build(kind) {
     const [type, raw] = kind.split("-"),
@@ -136,6 +236,8 @@ const SpaceMath = (() => {
             [G, 0, 1],
           ]),
         };
+      case "space":
+        return spaceFigure(raw);
       case "cylinder":
         return { family: "round", low: 1, high: 1, h: 1.83 };
       case "cone":
@@ -168,7 +270,8 @@ const SpaceMath = (() => {
       else if (m.family === "ball") m.axes = m.axes.map((a, i) => a * stretched[i]);
       else m.pts = m.pts.map(([x, y, z]) => [x * w, y * h, z * d]);
     }
-    if (m.family === "round") roundMesh(m);
+    if (m.family === "space") m.faces = [];
+    else if (m.family === "round") roundMesh(m);
     else if (m.family === "ball") ballMesh(m);
     else m.faces = hull(m.pts);
     // Centre the shape and give every shape the same radius.
@@ -181,7 +284,8 @@ const SpaceMath = (() => {
     m.k = k;
     m.pts = m.pts.map(m.fit);
     m.edges = edgesOf(m.faces);
-    if (m.pts.length <= 48) nameThings(m);
+    if (m.family === "space") namePoints(m);
+    else if (m.pts.length <= 48) nameThings(m);
     else roundPoints(m);
     cache.set(key, m);
     return m;
@@ -323,7 +427,9 @@ const SpaceMath = (() => {
   function features(kind) {
     const m = solid(kind),
       out = ["names"];
-    if (m.family === "round") {
+    if (m.family === "space") {
+      // Its lines are the figure itself: only the letters can be put away.
+    } else if (m.family === "round") {
       out.push("height", "radius");
       if (m.high !== m.low) out.push("line");
       out.push("axial", "middle");
@@ -750,7 +856,7 @@ const SpaceMath = (() => {
     }
     return out;
   }
-  const canOpen = (kind) => kind !== "ellipsoid";
+  const canOpen = (kind) => kind !== "ellipsoid" && !kind.startsWith("space-");
   function opened(m, t) {
     if (m.family === "round") return openRound(m, t);
     if (m.family === "ball") return openBall(m, t);
@@ -817,10 +923,144 @@ const SpaceMath = (() => {
       '" stroke="white" stroke-width="3" paint-order="stroke">' + text + "</text>"
     );
   }
+  // Is the point q, already turned, behind one of the planes?
+  function behind(q, faces) {
+    for (const { pts, n } of faces) {
+      if (Math.abs(n[2]) < 1e-3) continue;
+      let inside = 0;
+      for (let i = 0; i < pts.length; i++) {
+        const a = pts[i],
+          b = pts[(i + 1) % pts.length],
+          side = (b[0] - a[0]) * (q[1] - a[1]) - (b[1] - a[1]) * (q[0] - a[0]);
+        if (inside && side * inside < 0) {
+          inside = 0;
+          break;
+        }
+        inside ||= Math.sign(side);
+      }
+      if (!inside) continue;
+      const depth = pts[0][2] - (n[0] * (q[0] - pts[0][0]) + n[1] * (q[1] - pts[0][1])) / n[2];
+      if (depth > q[2] + 0.8) return true;
+    }
+    return false;
+  }
+  // A line cut into the parts that are seen and the parts behind a plane.
+  function parted(a, b, faces) {
+    let near = "",
+      far = "",
+      from = a,
+      was = null;
+    const N = 60;
+    for (let i = 0; i <= N; i++) {
+      const hid = i < N ? behind(mix(a, b, (i + 0.5) / N), faces) : null;
+      if (i && hid !== was) {
+        const to = mix(a, b, i / N),
+          d = "M" + flatten(from) + "L" + flatten(to);
+        if (was) far += d;
+        else near += d;
+        from = to;
+      }
+      was = hid;
+    }
+    return { near, far };
+  }
+  function spaceGraphic(s, m, colors, turn) {
+    const d = m.figure,
+      at = (k) => turn(m.points[k].at),
+      faces = m.planes.map((list) => {
+        const pts = list.map(turn);
+        return { pts, n: unit(cross(sub(pts[1], pts[0]), sub(pts[2], pts[0]))) };
+      }),
+      outline = tint(colors[1], colors[2], 0.93);
+    let fills = "",
+      letters = "",
+      near = "",
+      far = "",
+      marks = "",
+      red = "",
+      redFar = "";
+    const draw = (a, b, own) => {
+      const part = parted(a, b, faces);
+      if (own) {
+        red += part.near;
+        redFar += part.far;
+      } else {
+        near += part.near;
+        far += part.far;
+      }
+    };
+    for (const { pts } of faces) {
+      fills += path(poly(pts), 'fill="' + tint(colors[0], colors[1], 0.35) + '" fill-opacity=".26"');
+      pts.forEach((a, i) => draw(a, pts[(i + 1) % pts.length]));
+    }
+    for (const line of d.lines) draw(...ends(line).map(at));
+    for (const line of d.arrows || []) {
+      const [a, b] = ends(line).map(at),
+        way = unit([b[0] - a[0], b[1] - a[1], 0]),
+        side = [-way[1], way[0], 0];
+      draw(a, b);
+      for (const k of [-1, 1]) marks += "M" + flatten(add(b, add(mul(way, -10), mul(side, 4 * k)))) + "L" + flatten(b);
+    }
+    for (const three of d.right || []) {
+      // Written corner first: the two points are where its sides go.
+      const [o, a, b] = ends(three).map((k) => m.points[k].at),
+        u = mul(unit(sub(a, o)), 9),
+        v = mul(unit(sub(b, o)), 9),
+        list = [add(o, u), add(add(o, u), v), add(o, v)].map(turn);
+      marks += "M" + list.map(flatten).join("L");
+    }
+    for (const [o, a, b] of (d.arcs || []).map((x) => x.map((k) => m.points[k].at))) {
+      const u = unit(sub(a, o)),
+        v = unit(sub(b, o)),
+        angle = Math.acos(Math.max(-1, Math.min(1, dot(u, v)))),
+        w = unit(sub(v, mul(u, dot(u, v)))),
+        spot = (t, r) => turn(add(o, add(mul(u, r * Math.cos(t)), mul(w, r * Math.sin(t))))),
+        list = Array.from({ length: 17 }, (_, i) => spot((angle * i) / 16, 19));
+      red += "M" + list.map(flatten).join("L");
+      letters += word(spot(angle / 2, 31), "φ", RED);
+    }
+    for (const [a, b] of s.seg || []) if (m.points[a] && m.points[b]) draw(at(a), at(b), true);
+    const c = turn(mean(m.keys.map((k) => m.points[k].at)));
+    if (!s.show || s.show.names) {
+      for (const [spot, name] of m.labels) letters += word(turn(spot), name, outline, 15);
+      for (const { at: p, name } of Object.values(m.points)) {
+        if (!name) continue;
+        const q = turn(p),
+          away = sub(q, c),
+          l = Math.hypot(away[0], away[1]),
+          by = l < 3 ? [-9, 9, 0] : [(away[0] / l) * 11, (away[1] / l) * 11, 0];
+        if (!"xyz".includes(name))
+          letters += path(`M${fmt(q[0] - 1.6)} ${fmt(-q[1])}a1.6 1.6 0 1 0 3.2 0a1.6 1.6 0 1 0 -3.2 0Z`, 'fill="' + INK + '"');
+        letters += word(add(q, by), name, INK);
+      }
+    }
+    const dashed = ' stroke-dasharray="4 3" opacity=".65"';
+    // The class lets a dark sheet lighten the lines of the figure (see chalked).
+    return (
+      '<g class="spaceFig">' +
+      fills +
+      '<g fill="none" stroke="' + outline + '" stroke-linejoin="round" stroke-linecap="round">' +
+      (s.hidden ? path(far, 'stroke-width="1.1"' + dashed) : "") +
+      path(near, 'stroke-width="1.45"') +
+      path(marks, 'stroke-width="1.1"') +
+      (s.hidden ? path(redFar, 'stroke="' + RED + '" stroke-width="1.7"' + dashed) : "") +
+      path(red, 'stroke="' + RED + '" stroke-width="1.7"') +
+      "</g>" +
+      letters +
+      (s.measure ? word([0, 108, 0], slope(s), "rgb(180,83,9)", 13) : "") +
+      "</g>"
+    );
+  }
+  // What a figure of space is drawn with, and what it becomes on a dark sheet.
+  const chalked = () => [
+    ...palettes.map(([bright, base, dark]) => [tint(base, dark, 0.93), tint(base, bright, 0.55)]),
+    [RED, "rgb(255,118,118)"],
+  ];
   function graphic(s) {
     const m = solid(s.kind, s.dim),
       colors = palettes[s.color] || palettes[0],
       turn = turner(s);
+    if (m.family === "space") return spaceGraphic(s, m, colors, turn);
     if (s.open > 0.001 && canOpen(s.kind)) return openGraphic(s, m, colors, turn);
     const p = m.pts.map(turn),
       extra = drawnIn(s, m),
@@ -984,7 +1224,7 @@ const SpaceMath = (() => {
   // Faces that can be pulled: where each handle sits and which way it goes on screen.
   function stretch(s) {
     const m = solid(s.kind, s.dim),
-      box = /^(cube|box|skew)/.test(s.kind);
+      box = /^(cube|box|skew|space)/.test(s.kind);
     if (s.open > 0.001 || m.family === "regular" || m.regular || (m.family === "ball" && s.kind !== "ellipsoid")) return [];
     const far = (i) => Math.max(...m.pts.map((p) => Math.abs(p[i]))),
       turn = turner(s),
@@ -1014,6 +1254,12 @@ const SpaceMath = (() => {
       H = Math.max(...ys) - Math.min(...ys),
       wide = (y) => Math.max(...m.pts.filter((p) => Math.abs(p[1] - y) < 1e-3).map((p) => Math.hypot(p[0], p[2]))),
       deg = (run) => Math.round((Math.atan2(H, run) * 180) / Math.PI) + "°";
+    if (m.family === "space") {
+      const arc = m.figure.arcs?.[0];
+      if (!arc) return "";
+      const [o, a, b] = arc.map((k) => m.points[k].at);
+      return m.figure.measure + ": " + Math.round((Math.acos(dot(unit(sub(a, o)), unit(sub(b, o)))) * 180) / Math.PI) + "°";
+    }
     if (m.family === "ball" || m.family === "regular" || m.leaning) return "";
     const R = wide(Math.min(...ys));
     if (m.family === "pyramid") return "Yon qirra va asos: " + deg(R);
@@ -1036,6 +1282,7 @@ const SpaceMath = (() => {
   }
   return {
     graphic,
+    chalked,
     features,
     points,
     stretch,
@@ -1043,7 +1290,7 @@ const SpaceMath = (() => {
     canOpen,
     openPose,
     section: (kind, names, dim) => cutBy(solid(kind, dim), names),
-    canCut: (kind) => !["round", "ball"].includes(solid(kind).family),
+    canCut: (kind) => !["round", "ball", "space"].includes(solid(kind).family),
     // For tests.
     inspect: { solid, opened, netOf, overlaps, section, sphereIn, sphereOut, cutBy, len, sub, dot },
   };

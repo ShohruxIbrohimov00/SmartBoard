@@ -77,7 +77,18 @@ for (const [kind, r, R] of [
       for (const c of mids) best = Math.max(best, cutBy(m, [a, b, c])?.length || 0);
   assert.equal(best, 6);
 }
-const all = [...poly, "cylinder", "cone", "cutcone", "sphere", "hemisphere", "ellipsoid"];
+const space = ["perp", "three", "pierce", "dihedral", "cross", "parallel", "skew", "axes"].map((n) => "space-" + n);
+// What a figure calls a right angle is one, however it is stretched.
+for (const kind of space)
+  for (const dim of [undefined, [1.4, 0.7, 1.2]]) {
+    const m = solid(kind, dim);
+    for (const three of m.figure.right || []) {
+      const [o, a, b] = three.match(/_?[A-Za-z0-9]/g).map((k) => m.points[k].at);
+      near(dot(sub(a, o), sub(b, o)) / len(sub(a, o)) / len(sub(b, o)), 0, kind + " " + three, 1e-6);
+    }
+    for (const line of m.figure.lines) for (const k of line.match(/_?[A-Za-z0-9]/g)) assert(m.points[k], kind + " " + line);
+  }
+const all = [...space, ...poly, "cylinder", "cone", "cutcone", "sphere", "hemisphere", "ellipsoid"];
 let slowest = 0;
 for (const kind of all)
   for (const open of S.canOpen(kind) ? [0, 0.5, 1] : [0]) {

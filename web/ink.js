@@ -48,6 +48,15 @@ function compassCircle(s) {
     r = Math.hypot(s.p.at(-2) - x, s.p.at(-1) - y);
   return { ...s, k: "circle", p: [x - r, y - r, x + r, y + r].map(round2) };
 }
+const FIGURES = ["rect", "iso", "eq", "right", "square", "pgram", "rhombus", "trap", "quad"];
+// What a drag with a drawing tool will leave on the page.
+function asDrawn(s) {
+  if (s.k === "compass") return compassCircle(s);
+  if (!FIGURES.includes(s.k) || s.p.length < 2) return s;
+  const corners = Planimetry.template(s.k, s.p[0], s.p[1], s.p.at(-2), s.p.at(-1));
+  // A free quadrilateral has no nature to keep.
+  return { ...s, k: "poly", p: corners.flat().map(round2), ...(s.k === "quad" ? {} : { t: s.k }) };
+}
 function pointName() {
   const used = new Set(page().ink.filter((s) => s.k === "point").map((s) => s.text));
   for (let n = 0; ; n++) {
@@ -98,20 +107,6 @@ function addMark(stroke) {
   shape(stroke, $("#strokes"));
   sendStroke(stroke);
 }
-// Tap a side: one mark, two, three, then none.
-function tickSide(x, y) {
-  const side = sideAt(x, y);
-  if (!side) return toast("Kesma yoki tomonning o‘rtasiga teging");
-  const middle = (p) => [(p[0] + p[2]) / 2, (p[1] + p[3]) / 2],
-    [mx, my] = middle(side),
-    i = page().ink.findIndex((s) => s.k === "tick" && Math.hypot(middle(s.p)[0] - mx, middle(s.p)[1] - my) < 3);
-  if (i < 0) return addMark({ k: "tick", p: side, n: 1, c: color, w: strokeWidth() });
-  const before = snapshot(),
-    old = page().ink[i];
-  remember();
-  replaceStroke(i, old.n < 3 ? [{ ...old, id: strokeID(), n: old.n + 1 }] : []);
-  sendChanges(before);
-}
 // Perpendicular and parallel: first the side they refer to, then where they start.
 let sideRef = null;
 function dropSide() {
@@ -131,17 +126,176 @@ function dropPerpendicular(x, y) {
   const from = snapPoint(x, y),
     foot = project(...from, sideRef);
   if (Math.hypot(foot[0] - from[0], foot[1] - from[1]) < px(10)) return toast("Nuqta chiziqdan tashqarida bo‘lsin");
-  const [ax, ay, bx, by] = sideRef,
-    end = Math.hypot(ax - foot[0], ay - foot[1]) > Math.hypot(bx - foot[0], by - foot[1]) ? [ax, ay] : [bx, by],
-    look = { c: color, w: strokeWidth() };
-  addMark({ k: "line", p: [...from, ...foot], ...look, ...(toolPrefs.dash ? { d: toolPrefs.dash } : {}) });
-  // One press of undo takes the height away together with its right-angle mark.
-  const mark = { k: "angle", p: [...foot, ...from, ...end], ...look, id: strokeID() };
-  page().ink.push(mark);
-  shape(mark, $("#strokes"));
-  sendStroke(mark);
+  const before = snapshot();
+  remember();
+  addBuilt({ r: "alt", p: [...from, ...foot], q: [...sideRef] });
   dropSide();
+  commitEdit(before);
 }
+// ---- Constructions: each keeps its property (see Planimetry.solve)
+function addBuilt(s) {
+  const stroke = {
+    k: "line",
+    c: color,
+    w: strokeWidth(),
+    id: strokeID(),
+    m: 1,
+    ...(toolPrefs.dash ? { d: toolPrefs.dash } : {}),
+    ...s,
+    p: s.p.map(round2),
+    q: s.q.map(round2),
+  };
+  page().ink.push(stroke);
+  shape(stroke, $("#strokes"));
+}
+// One mark, two, three: the next of its kind on the page.
+const nextCount = (r) => (page().ink.filter((s) => s.r === r).length % 3) + 1;
+// The corner that was tapped: its vertex and the far ends of its two sides.
+function cornerAt(x, y, bare) {
+  const ink = page().ink,
+    list = Planimetry.sides(ink),
+    joints = Planimetry.joints(ink),
+    far = (p) => Math.hypot(p[0] - x, p[1] - y);
+  const v = joints.filter((p) => far(p) < px(70) && Planimetry.ways(list, p).length > 1).sort((a, b) => far(a) - far(b))[0];
+  if (!v) return null;
+  const way = (p) => Math.atan2(p[1] - v[1], p[0] - v[0]),
+    turned = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a)),
+    rays = Planimetry.ways(list, v),
+    // Every corner or crossing along a way from the vertex.
+    along = (ray) => joints.filter((p) => !close(p, v) && Math.abs(turned(ray.t, way(p))) < 0.01),
+    found = [];
+  for (let i = 0; i < rays.length; i++)
+    for (let j = i + 1; j < rays.length; j++) {
+      const angle = turned(rays[i].t, rays[j].t);
+      if (Math.abs(angle) > Math.PI - 0.02) continue;
+      // The tap chooses the corner it is in.
+      const tap = turned(rays[i].t, way([x, y]));
+      if (far(v) > px(10) && !(tap * angle >= 0 && Math.abs(tap) <= Math.abs(angle))) continue;
+      let base = null;
+      for (const b of along(rays[i]))
+        for (const c of along(rays[j]))
+          if (list.some((s) => !Planimetry.lies(v, s) && Planimetry.lies(b, s) && Planimetry.lies(c, s)))
+            if (!base || Planimetry.gap(v, b) + Planimetry.gap(v, c) > Planimetry.gap(v, base[0]) + Planimetry.gap(v, base[1])) base = [b, c];
+      const third = !!base;
+      if (!base && bare) base = [rays[i].end, rays[j].end];
+      if (base) found.push({ v, b: base[0], c: base[1], angle: Math.abs(angle), third });
+    }
+  // Tapped on the vertex itself the widest corner is meant, else the narrowest round the tap.
+  return found.sort((a, b) => (far(v) > px(10) ? a.angle - b.angle : b.angle - a.angle))[0] || null;
+}
+// Median, bisector or midline: one tap inside a corner, near its vertex.
+function cevian(r, x, y) {
+  const at = cornerAt(x, y, r === "bis");
+  if (!at) return toast(r === "bis" ? "Burchakning ichiga, uchiga yaqin joyga teging" : "Uchburchak burchagining ichiga, uchiga yaqin teging");
+  const { v, b, c } = at,
+    half = (p) => [(v[0] + p[0]) / 2, (v[1] + p[1]) / 2],
+    ends = r === "mid" ? [...half(b), ...half(c)] : [...v, ...Planimetry.solve({ r }, v, b, c)],
+    q = r === "mid" ? [...v, ...b, ...v, ...c] : [...b, ...c],
+    before = snapshot(),
+    old = page().ink.findIndex((s) => s.r === r && Planimetry.gap(s.p, ends) < 2 && Planimetry.gap(s.p.slice(-2), ends.slice(2)) < 2);
+  remember();
+  // The same tap again takes it away.
+  if (old >= 0) replaceStroke(old, []);
+  else addBuilt({ r, p: ends, q, m: nextCount(r) });
+  commitEdit(before);
+}
+// One tap inside a corner marks that angle; again takes the mark away.
+function markAngle(x, y) {
+  const at = cornerAt(x, y, true);
+  if (!at) return toast("Burchakning ichiga, uchiga yaqin joyga teging");
+  const { v, b, c } = at,
+    mark = withValue({ k: "angle", p: [...v, ...b, ...c].map(round2), c: color, w: strokeWidth(), ...(toolPrefs.degrees ? { n: 1 } : {}) }),
+    old = page().ink.findIndex((s) => s.k === "angle" && close(s.p, v) && valueOf(s) === valueOf(mark) &&
+      Math.hypot(angleMarks(s).label[0] - angleMarks(mark).label[0], angleMarks(s).label[1] - angleMarks(mark).label[1]) < 4),
+    before = snapshot();
+  remember();
+  if (old >= 0) replaceStroke(old, []);
+  else {
+    mark.id = strokeID();
+    page().ink.push(mark);
+    shape(mark, $("#strokes"));
+  }
+  commitEdit(before);
+}
+// A tap inside a triangle: the circle in it, or round it.
+function roundTriangle(kind, x, y) {
+  const list = Planimetry.sides(page().ink),
+    joints = Planimetry.joints(page().ink),
+    joined = (a, b) => list.some((s) => Planimetry.lies(a, s) && Planimetry.lies(b, s)),
+    turn = (a, b, p) => (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]);
+  let best = null,
+    size = 0;
+  for (let i = 0; i < joints.length; i++)
+    for (let j = i + 1; j < joints.length; j++)
+      for (let k = j + 1; k < joints.length; k++) {
+        const [a, b, c] = [joints[i], joints[j], joints[k]],
+          area = Math.abs(turn(a, b, c));
+        if (area <= size || area < 400 || !joined(a, b) || !joined(b, c) || !joined(c, a)) continue;
+        const sides = [turn(a, b, [x, y]), turn(b, c, [x, y]), turn(c, a, [x, y])];
+        if (sides.every((v) => v >= 0) || sides.every((v) => v <= 0)) [best, size] = [[a, b, c], area];
+      }
+  if (!best) return toast("Uchburchakning ichiga teging");
+  const { o, r } = Planimetry.circleOf(kind, ...best),
+    before = snapshot(),
+    old = page().ink.findIndex((s) => s.r === kind && s.k === "circle" && Math.hypot((s.p[0] + s.p[2]) / 2 - o[0], (s.p[1] + s.p[3]) / 2 - o[1]) < 3);
+  remember();
+  if (old >= 0) replaceStroke(old, []);
+  else addBuilt({ k: "circle", r: kind, p: [o[0] - r, o[1] - r, o[0] + r, o[1] + r], q: best.flat() });
+  commitEdit(before);
+}
+// A tap on a circle: the tangent there. A tap away from it: both tangents from that point.
+function tangent(x, y) {
+  const circles = page().ink.filter((s) => s.k === "circle").map((s) => ({ o: [(s.p[0] + s.p[2]) / 2, (s.p[1] + s.p[3]) / 2], r: (s.p[2] - s.p[0]) / 2 })),
+    off = (c) => Math.abs(Math.hypot(x - c.o[0], y - c.o[1]) - c.r),
+    c = circles.sort((a, b) => off(a) - off(b))[0];
+  if (!c) return toast("Avval aylana chizing");
+  const far = Math.hypot(x - c.o[0], y - c.o[1]),
+    before = snapshot();
+  if (off(c) < px(18)) {
+    const ux = (x - c.o[0]) / far,
+      uy = (y - c.o[1]) / far,
+      t = [c.o[0] + ux * c.r, c.o[1] + uy * c.r],
+      half = Math.max(c.r, px(90));
+    remember();
+    addBuilt({ r: "tan", p: [t[0] + uy * half, t[1] - ux * half, t[0] - uy * half, t[1] + ux * half], q: [...c.o, ...t] });
+  } else if (far > c.r) {
+    const from = snapPoint(x, y),
+      m = nextCount("tanx") > 1 ? 2 : 1;
+    remember();
+    for (const side of [1, -1])
+      addBuilt({ r: "tanx", p: [...from, ...Planimetry.touch(from, c.o, c.r, side)], q: [...c.o], rr: round2(c.r), side, m });
+  } else return toast("Aylananing o‘ziga yoki undan tashqariga teging");
+  commitEdit(before);
+}
+// A tap on a side or on a part of it: its length, then x, then ?, then nothing.
+function sideLength(x, y) {
+  const at = [x, y],
+    old = page().ink.findIndex((s) => s.k === "len" && Math.hypot(lengthMark(s).at[0] - x, lengthMark(s).at[1] - y) < px(16));
+  let best = null,
+    gap = px(16);
+  const joints = Planimetry.joints(page().ink);
+  for (const side of Planimetry.sides(page().ink)) {
+    const stops = joints.filter((p) => Planimetry.lies(p, side)).sort((a, b) => Planimetry.along(a, side).t - Planimetry.along(b, side).t);
+    for (let i = 1; i < stops.length; i++) {
+      const d = pointGap(at, stops[i - 1], stops[i]);
+      if (d < gap) [best, gap] = [[...stops[i - 1], ...stops[i]], d];
+    }
+  }
+  const same = old >= 0 ? old : best ? page().ink.findIndex((s) => s.k === "len" && close(s.p, best) && close(s.p.slice(2), best.slice(2))) : -1;
+  if (same < 0 && !best) return toast("Kesma yoki tomonga teging");
+  const before = snapshot();
+  remember();
+  if (same < 0) {
+    const mark = { k: "len", p: best.map(round2), c: color, w: strokeWidth(), id: strokeID() };
+    page().ink.push(mark);
+    shape(mark, $("#strokes"));
+  } else {
+    const { u, ...mark } = page().ink[same];
+    replaceStroke(same, u === 2 ? [] : [{ ...mark, u: (u || 0) + 1, id: strokeID() }]);
+  }
+  commitEdit(before);
+}
+
 // What holds a new line to a direction: the ruler's edge, or the side it is parallel to.
 function startRail(draft, at) {
   if (draft.k === "para") {
@@ -291,7 +445,8 @@ function handles() {
     out = [];
   for (const at of [...ends, ...Planimetry.joints(ink)])
     if (!out.some((h) => close(h.at, at))) out.push({ at, end: ends.some((c) => close(c, at)) });
-  for (const s of ink) if (s.k === "circle") out.push({ at: radiusHandle(s), circle: s, end: true });
+  // A circle drawn for a triangle has the size that the triangle gives it.
+  for (const s of ink) if (s.k === "circle" && !s.r) out.push({ at: radiusHandle(s), circle: s, end: true });
   return out;
 }
 function drawShapeHandles() {
@@ -406,7 +561,13 @@ addEventListener(
       state = circle < 0 && grab.end ? Planimetry.hold(page().ink, grab.at) : null,
       id = e.pointerId;
     // Strokes with a point that the drag moves.
-    const moved = new Set(state ? [state.grabbed, ...state.rules.map((r) => r.n)].flatMap((n) => state.nodes[n].refs.map((r) => r.i)) : []),
+    // Every point that some rule may move when this one does.
+    const touched = (r) =>
+        r.type === "shape" ? (r.ids.includes(state.grabbed) ? r.ids : [])
+        : r.type === "mid" ? r.ends
+        : r.type === "tan" ? [...r.ends, r.t]
+        : [r.n],
+      moved = new Set(state ? [state.grabbed, ...state.rules.flatMap(touched)].flatMap((n) => state.nodes[n].refs.map((r) => r.i)) : []),
       held = new Set(state ? state.nodes[state.grabbed].refs.map((r) => r.i) : []),
       ids = circle >= 0 ? [circle] : [...moved].filter((i) => corners(page().ink[i]).length);
     let before = null,
@@ -443,7 +604,33 @@ addEventListener(
           cx = (s.p[0] + s.p[2]) / 2,
           cy = (s.p[1] + s.p[3]) / 2,
           r = Math.max(px(6), Math.hypot(to.x - cx, to.y - cy));
+        const was = (s.p[2] - s.p[0]) / 2;
         replaceStroke(circle, [{ ...s, id: strokeID(), p: [cx - r, cy - r, cx + r, cy + r].map(round2) }]);
+        // Chords, radii and marks that end on the circle stay on it.
+        page().ink.forEach((t, i) => {
+          if (t.r || t.k === "circle" || !Planimetry.vertices(t).length) return;
+          let moved = false;
+          const list = Planimetry.vertices(t).map(([x, y]) => {
+            if (Math.abs(Math.hypot(x - cx, y - cy) - was) > 1.5) return [x, y];
+            moved = true;
+            return [cx + ((x - cx) * r) / was, cy + ((y - cy) * r) / was];
+          });
+          if (moved) replaceStroke(i, [{ ...t, k: t.k === "rect" || t.k === "tri" ? "poly" : t.k, id: strokeID(), p: list.flat().map(round2) }]);
+        });
+        // Its tangents stay tangents.
+        page().ink.forEach((t, i) => {
+          if (!["tan", "tanx"].includes(t.r) || Math.hypot(t.q[0] - cx, t.q[1] - cy) > 2) return;
+          if (t.r === "tanx") {
+            const from = t.p.slice(0, 2),
+              to = Planimetry.touch(from, [cx, cy], r, t.side);
+            if (to) replaceStroke(i, [{ ...t, id: strokeID(), rr: round2(r), p: [...from, ...to].map(round2) }]);
+          } else if (Math.abs(Math.hypot(t.q[2] - cx, t.q[3] - cy) - was) < 2) {
+            const dx = (t.q[2] - cx) * (r / was - 1),
+              dy = (t.q[3] - cy) * (r / was - 1),
+              shift = (v, k) => round2(v + (k % 2 ? dy : dx));
+            replaceStroke(i, [{ ...t, id: strokeID(), p: t.p.map(shift), q: [...t.q.slice(0, 2), ...t.q.slice(2).map(shift)] }]);
+          }
+        });
       } else {
         const spot = settle(limit(to.x, 0, 1600), limit(to.y, 0, page().h || 900), held),
           places = Planimetry.drag(state, spot),
@@ -458,13 +645,28 @@ addEventListener(
         // Positions go back to where the drag began before the new ones are set.
         for (const i of moved) {
           const s = page().ink[i],
-            list = Planimetry.vertices(s).map((p) => p);
+            list = Planimetry.vertices(s);
           for (const node of state.nodes.keys())
             for (const ref of state.nodes[node].refs) if (ref.i === i) list[ref.j] = places[node];
           // A rectangle or triangle with a corner pulled away is a polygon from then on.
           const k = (s.k === "rect" || s.k === "tri") && changed.has(i) ? "poly" : s.k;
           if (k === "rect" || k === "tri") continue;
-          replaceStroke(i, [{ ...s, k, id: strokeID(), p: list.flat().map(round2) }]);
+          if (s.k === "circle") {
+            const [a, b, c] = [list.slice(0, 1), list.slice(1, 2), list.slice(2, 3)].map((x) => x[0]),
+              { o, r } = Planimetry.circleOf(s.r, a, b, c);
+            replaceStroke(i, [{ ...s, id: strokeID(), q: list.flat().map(round2), p: [o[0] - r, o[1] - r, o[0] + r, o[1] + r].map(round2) }]);
+            continue;
+          }
+          const own = s.r ? list.length - s.q.length / 2 : list.length,
+            next = { ...s, k, id: strokeID(), p: list.slice(0, own).flat().map(round2) };
+          if (s.r) next.q = list.slice(own).flat().map(round2);
+          // A parallel pulled by its end keeps the new length from then on.
+          if (s.r === "par") {
+            const [ax, ay, dx, dy] = next.p,
+              [bx, by, cx, cy] = next.q;
+            next.ratio = ((dx - ax) * (cx - bx) + (dy - ay) * (cy - by)) / ((cx - bx) ** 2 + (cy - by) ** 2 || 1);
+          }
+          replaceStroke(i, [next]);
         }
         // Written values follow the figure.
         const known = Planimetry.angles(page().ink);
@@ -502,26 +704,6 @@ addEventListener(
   },
   true,
 );
-// An angle takes three taps: the vertex, then a point on each side.
-let angleTaps = [];
-function dropAngle() {
-  angleTaps = [];
-  board.querySelector("#angleTaps")?.remove();
-}
-function angleTap(x, y) {
-  angleTaps.push(snapPoint(x, y));
-  board.querySelector("#angleTaps")?.remove();
-  if (angleTaps.length < 3) {
-    const dots = svgNode("g", { id: "angleTaps", "pointer-events": "none" });
-    for (const [u, v] of angleTaps) dots.append(svgNode("circle", { cx: u, cy: v, r: px(6), fill: "#f59e0b" }));
-    board.append(dots);
-    return null;
-  }
-  const p = angleTaps.flat();
-  dropAngle();
-  return withValue({ k: "angle", p, c: color, w: strokeWidth(), ...(toolPrefs.degrees ? { n: 1 } : {}) });
-}
-
 function outline(s) {
   const p = s.p,
     [x, y] = p,
@@ -552,6 +734,8 @@ function outline(s) {
       return angleMarks(s).line;
     case "tick":
       return tickLines(s).flat();
+    case "len":
+      return [lengthMark(s).at];
     case "ruler":
     case "protractor":
       return instrumentOutline(s);
@@ -672,7 +856,7 @@ function cutStroke(s, a, b, r) {
   return pieces
     .filter((o) => o.p.length > 2)
     .map((o) => {
-      const { q: _, gain, e, ...rest } = s;
+      const { q: _, gain, e, r: rule, m: count, t: nature, ...rest } = s;
       const part = {
         ...rest,
         id: strokeID(),
@@ -702,7 +886,7 @@ function eraseTo(x, y) {
     const s = ink[i];
     // Pictures and graphs are removed with the lasso, never by accident.
     if (["img", "graph", "ruler", "protractor"].includes(s.k) || !near(s, from, at, r)) continue;
-    const parts = toolPrefs.whole || ["text", "point", "angle", "tick"].includes(s.k)
+    const parts = toolPrefs.whole || ["text", "point", "angle", "tick", "len"].includes(s.k) || s.r
       ? covers(s, at) || touches(s, from, at, r)
         ? []
         : null
@@ -881,6 +1065,8 @@ function mapped(s, k, dx, dy) {
     ...s,
     w: round2(s.w * k),
     p: s.p.map((v, i) => round2(v * k + (i % 2 ? dy : dx))),
+    // A construction moves together with the points it was built on.
+    ...(s.r ? { q: s.q.map((v, i) => round2(v * k + (i % 2 ? dy : dx))), ...(s.rr ? { rr: round2(s.rr * k) } : {}) } : {}),
   };
 }
 function addStrokes(list) {
