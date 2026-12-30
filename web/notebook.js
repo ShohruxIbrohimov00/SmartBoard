@@ -686,10 +686,10 @@ async function exportPDF() {
           height: h * scale,
           color: rgb(...a.tone.slice(1).match(/../g).map((x) => parseInt(x, 16) / 255)),
         });
-      if (a.grid) exportPaper(a, sheet, scale, h);
+      if (a.grid && !a.aid) exportPaper(a, sheet, scale, h);
       if (a.solids?.length) exportSolids(a, sheet, scale, h);
       for (const s of a.ink) {
-        if (s.k === "img" || s.k === "text") {
+        if (s.k === "img" || s.k === "text" || s.k === "graph") {
           const data = await objectImage(s);
           if (!data) continue;
           const [x, y, u, v] = s.p;
@@ -765,6 +765,24 @@ async function exportPDF() {
     ui.set({ task: null });
   }
 }
+async function graphPicture(s) {
+  const [x, y, u, v] = s.p,
+    wide = Math.abs(u - x),
+    tall = Math.abs(v - y),
+    k = Math.min(2, 4000 / Math.max(wide, tall)),
+    svg = svgNode("svg", {
+      viewBox: [Math.min(x, u), Math.min(y, v), wide, tall].join(" "),
+      width: Math.ceil(wide * k),
+      height: Math.ceil(tall * k),
+    });
+  graphShape(s, svg);
+  const img = new Image();
+  img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(new XMLSerializer().serializeToString(svg));
+  await img.decode();
+  const c = canvas(Math.ceil(wide * k), Math.ceil(tall * k));
+  c.getContext("2d").drawImage(img, 0, 0);
+  return new Promise((ok) => c.toBlob(ok, "image/png"));
+}
 function exportPaper(a, sheet, scale, h) {
   const { rgb, StandardFonts } = window.PDFLib;
   const ink = { color: rgb(0.8, 0.85, 0.93), thickness: 0.5 };
@@ -811,6 +829,7 @@ function exportPaper(a, sheet, scale, h) {
 // The standard PDF fonts lack Uzbek and Cyrillic letters, so text goes in as a picture.
 async function objectImage(s) {
   if (s.k === "img") return assets.get(s.aid);
+  if (s.k === "graph") return graphPicture(s);
   const [x, y, u, v] = s.p,
     k = Math.min(4, 4000 / Math.max(u - x, v - y)),
     c = el("canvas"),

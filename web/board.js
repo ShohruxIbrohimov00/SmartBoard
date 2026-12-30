@@ -120,6 +120,7 @@ function render(n = pageNo, total = pages.length) {
   ui.set({
     paper: a.grid === true ? "grid" : a.grid || "plain",
     paperTone: a.tone || "",
+    paperFixed: !!a.aid,
     pageNo: n,
     total,
     bookTitle: cloud.title,
@@ -128,6 +129,7 @@ function render(n = pageNo, total = pages.length) {
   redrawMarks();
   drawQuestionMark();
   refreshButtons();
+  if (!pupil) checkGraph();
 }
 const strokeID = () => assetID().slice(0, 10);
 // Notebooks from older versions have strokes without ids.
@@ -289,15 +291,18 @@ function redoStep() {
   }
 }
 function addPage() {
-  pages.push({ ...blank(), grid: parent().grid, tone: parent().tone });
+  // After a PDF page the new sheet is an ordinary squared one.
+  pages.push(parent().aid ? blank() : { ...blank(), grid: parent().grid, tone: parent().tone });
   changePage(pages.length - 1);
 }
 function setPaper(kind) {
+  if (page().aid) return;
   remember();
   page().grid = kind === "grid" || (kind !== "plain" && kind);
   sync();
 }
 function setTone(tone) {
+  if (page().aid) return;
   remember();
   if (tone) page().tone = tone;
   else delete page().tone;

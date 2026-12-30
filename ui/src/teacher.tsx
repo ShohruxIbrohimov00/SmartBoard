@@ -2,6 +2,7 @@
 import { createPortal } from "react-dom";
 import { Account, Books, Organizer, ShareBook } from "./books";
 import { Footer } from "./footer";
+import { GraphPanel } from "./graph";
 import { Header } from "./header";
 import { Button, useUI, Window } from "./kit";
 import { CameraWindow, CopyRow } from "./invite";
@@ -89,6 +90,7 @@ export default function Teacher() {
           <ToolOptions />
           <SolidProps />
           <SolidBar />
+          <GraphPanel />
         </>,
         place("over"),
       )}

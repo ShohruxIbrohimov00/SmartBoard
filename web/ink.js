@@ -39,6 +39,7 @@ function outline(s) {
   switch (s.k) {
     case "img":
     case "text":
+    case "graph":
     case "rect":
       return [
         [x, y],
@@ -121,9 +122,9 @@ function touches(s, a, b, r) {
     if (segmentGap(pts[i - 1], pts[i], a, b) <= m) return true;
   return false;
 }
-// For text and pictures the inside counts, not only the border.
+// For text, pictures and graphs the inside counts, not only the border.
 function covers(s, [x, y]) {
-  if (s.k !== "img" && s.k !== "text") return false;
+  if (s.k !== "img" && s.k !== "text" && s.k !== "graph") return false;
   const [a, b, c, d] = strokeBox(s);
   return x >= a && x <= c && y >= b && y <= d;
 }
@@ -197,8 +198,8 @@ function eraseTo(x, y) {
   draft.at = at;
   for (let i = ink.length - 1; i >= 0; i--) {
     const s = ink[i];
-    // Pictures are removed with the lasso, never by accident.
-    if (s.k === "img" || !near(s, from, at, r)) continue;
+    // Pictures and graphs are removed with the lasso, never by accident.
+    if (s.k === "img" || s.k === "graph" || !near(s, from, at, r)) continue;
     const parts = toolPrefs.whole || s.k === "text"
       ? covers(s, at) || touches(s, from, at, r)
         ? []

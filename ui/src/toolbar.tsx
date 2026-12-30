@@ -1,5 +1,6 @@
 import {
   Box,
+  ChartSpline,
   Circle,
   Eraser,
   Highlighter,
@@ -206,6 +207,7 @@ export function Toolbar() {
           <span className="@max-[640px]:hidden">3D</span>
         </Button>
       </Tip>
+      <IconButton id="graphButton" size="tool" icon={ChartSpline} label="Funksiya grafigi" onClick={insertGraph} />
       <Line />
       <div className="flex items-center @max-[830px]:hidden">
         <Sizes />

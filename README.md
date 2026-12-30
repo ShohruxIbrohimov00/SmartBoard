@@ -185,6 +185,10 @@ Internetga joylash: `deploy/README.md`. Ustozlar uchun Android ilova: `android/R
 
 Yozuvlar ro‘yxatidagi yuklab olish belgisi yangi oyna ochadi. Video shu qurilmaning o‘zida yasaladi (1920×1080, 30 fps gacha, H.264 va AAC 48 kbit/s), serverga yuk tushmaydi va ekran yozib olinmaydi. Oxirida **Saqlash**ni bosing. Kompyuterda Chrome yoki Edge kerak. GLB modellar videoga tushmaydi.
 
+### Funksiya grafigi
+
+Asboblar qatoridagi grafik tugmasi betga kichik grafik oynasini qo‘yadi, uni yechim oynasi ichiga va PDF bet ustiga ham qo‘yish mumkin. Ko‘k sarlavhasidan tortib suriladi, o‘ng pastki burchagidan kattalashtiriladi; sarlavhaga tegilsa sozlamalari ochiladi. `x^2 - 4x + 3`, `kx + b`, `sin 2x`, `|x - 1|`, `sqrt x`, `1/x` kabi formulalar yozilgan zahoti chiziladi, bitta oynada to‘rttagacha. Harflar uchun surgich chiqadi, ildizlar, uchlar va kesishish nuqtalari ko‘rsatiladi. Ustiga qalam bilan yozish mumkin. Lasso bilan nusxalanadi va o‘chiriladi. Aylana va `x = 3` kabi tenglamalar hozircha yo‘q.
+
 ### Videoga olish rejimi
 
 Ustoz qurilmaning o‘z ekran yozgichidan foydalansa, pastki paneldagi **Videoga** tugmasini bosadi. Savollar matni, o‘quvchilar ismi va bildirishnomalar ekranda ko‘rinmaydi, faqat savollar soni qoladi. Qayta bosilsa hammasi ko‘rinadi, o‘qishdan oldin ekran yozgichni to‘xtatib turing. Sukut bo‘yicha o‘chiq. SmartBoard o‘zi ekranni yozmaydi.

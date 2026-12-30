@@ -15,6 +15,9 @@ const ui = (() => {
     cube: true,
     paper: "grid",
     paperTone: "",
+    paperFixed: false, // A PDF page or a picture: there is no paper to choose.
+    graph: null, // The settings of the graph that is selected.
+    graphPan: false,
     canUndo: false,
     canRedo: false,
     picked: false,

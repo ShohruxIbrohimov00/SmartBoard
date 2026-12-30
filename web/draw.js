@@ -80,6 +80,7 @@ function shape(s, target) {
   if (variablePen(s)) return pressureShape(s, target);
   if (s.k === "img") return pictureShape(s, target);
   if (s.k === "text") return textShape(s, target);
+  if (s.k === "graph") return graphShape(s, target);
   const p = s.p,
     [x, y] = p,
     u = p.at(-2),
@@ -165,8 +166,10 @@ function drawPaper(a, target) {
   target.replaceChildren();
   const h = a.h || 900,
     kind = a.grid;
-  // The colour of a blank sheet. A PDF page or a picture has its own.
-  if (a.tone && !a.aid && !a.model)
+  // Only our own sheets have paper to choose: a PDF page or a picture brings its own.
+  if (a.aid) return;
+  // The colour of the sheet.
+  if (a.tone)
     target.append(svgNode("rect", { width: 1600, height: h, fill: a.tone }));
   if (!kind) return;
   const id = "paper-" + ++papers,

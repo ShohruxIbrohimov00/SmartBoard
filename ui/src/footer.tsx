@@ -34,7 +34,9 @@ const tones: [string, string][] = [
 // Applies to what is being written on: the page, or the solution window over it.
 function Paper() {
   const paper = useUI((s) => s.paper),
-    tone = useUI((s) => s.paperTone);
+    tone = useUI((s) => s.paperTone),
+    fixed = useUI((s) => s.paperFixed);
+  if (fixed) return null;
   return (
     <Pop
       side="top"

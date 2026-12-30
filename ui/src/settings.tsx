@@ -11,6 +11,7 @@ export const papers: [string, string][] = [
 ];
 export function Settings() {
   const paper = useUI((s) => s.paper),
+    fixed = useUI((s) => s.paperFixed),
     penSize = useUI((s) => s.penSize),
     steady = useUI((s) => s.steady),
     smart = useUI((s) => s.smart),
@@ -18,9 +19,11 @@ export function Settings() {
   const row = "justify-start px-3";
   return (
     <>
-      <Label text="Varaq turi">
-        <Choice id="paperKind" label="Varaq turi" value={paper} onChange={setPaper} items={papers} />
-      </Label>
+      {!fixed && (
+        <Label text="Varaq turi">
+          <Choice id="paperKind" label="Varaq turi" value={paper} onChange={setPaper} items={papers} />
+        </Label>
+      )}
       <Label text="Qalam qalinligi">
         <div className="flex items-center gap-4">
           <Slide
