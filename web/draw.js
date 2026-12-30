@@ -86,6 +86,11 @@ function shape(s, target) {
   if (s.k === "tick") return tickShape(s, target);
   if (s.k === "measure") return measureShape(s, target);
   if (s.k === "len") return lengthShape(s, target);
+  if (s.k === "root") {
+    const node = svgNode("path", { d: "M" + rootLine(s).map((q) => q.join(" ")).join("L"), fill: "none", stroke: s.c, "stroke-width": s.w, "stroke-linecap": "round", "stroke-linejoin": "round" });
+    target.append(node);
+    return node;
+  }
   if (s.t && s.k === "poly") {
     const group = svgNode("g", {});
     target.append(group);
@@ -425,6 +430,14 @@ function constructionMarks(s) {
   }
   return { solid, dashed };
 }
+// The points of a root sign: p is [left, roof, end of the roof, bottom].
+function rootLine(s) {
+  const [x, y, u, v] = s.p,
+    h = v - y,
+    at = (a, b) => [Math.round((x + a * h) * 100) / 100, Math.round((y + b * h) * 100) / 100];
+  return [at(0, 0.6), at(0.14, 0.52), at(0.36, 1), at(0.68, 0), [u, y]];
+}
+
 // The length of a side, in squares of the paper, or an unknown.
 function lengthMark(s) {
   const [ax, ay, bx, by] = s.p,

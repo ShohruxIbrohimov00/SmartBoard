@@ -28,6 +28,28 @@ function simplifyInk(q, tol, depth = 0) {
         .slice(0, -1)
         .concat(simplifyInk(q.slice(split), tol, depth + 1));
 }
+// A root sign: down to a low point, a straight rise to the top, then the roof to the right.
+// Returns [left, roof, end of the roof, bottom], or null.
+function rootOf(pts, top, bottom) {
+  const h = bottom - top,
+    low = pts.findIndex((p) => p[1] === bottom),
+    high = pts.findIndex((p, i) => i > low && p[1] < top + 0.14 * h);
+  if (h < 16 || low < 1 || high < 0) return null;
+  const a = pts[0],
+    b = pts[low],
+    c = pts[high],
+    roof = pts.slice(high),
+    end = roof.at(-1),
+    long = inkDistance(b, c);
+  // It starts to the left of the low point, well below the roof.
+  if (a[1] < top + 0.2 * h || a[0] > b[0] || b[0] - a[0] > h || c[0] <= b[0] || c[0] - b[0] > 0.9 * h) return null;
+  // The rise is straight, the roof level and long enough to tell it from a tick.
+  const bent = pts.slice(low, high).some((p) => Math.abs((c[0] - b[0]) * (p[1] - b[1]) - (c[1] - b[1]) * (p[0] - b[0])) / long > 0.12 * long);
+  if (bent || end[0] - c[0] < 0.35 * h || roof.some((p) => Math.abs(p[1] - c[1]) > 0.2 * h || p[0] < c[0] - 0.15 * h)) return null;
+  const y = roof.reduce((sum, p) => sum + p[1], 0) / roof.length,
+    round = (n) => Math.round(n * 100) / 100;
+  return [c[0] - 0.68 * (bottom - y), y, end[0], bottom].map(round);
+}
 // Recognize a deliberately held freehand stroke in logical board units.
 function snapInk(s, least = 50) {
   const a = s.p;
@@ -42,6 +64,8 @@ function snapInk(s, least = 50) {
     Y = Math.max(...dy);
   const scale = Math.max(X - x, Y - y);
   if (scale < least) return null;
+  const root = rootOf(pts, y, Y);
+  if (root) return { ...s, k: "root", p: root };
   if (inkDistance(pts[0], pts.at(-1)) > 0.18 * scale) {
     return simplifyInk(pts, scale * 0.055).length === 2
       ? { ...s, k: "line", p: [...pts[0], ...pts.at(-1)] }

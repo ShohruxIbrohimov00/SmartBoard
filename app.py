@@ -235,7 +235,6 @@ class Peer:
         self.ws = ws
         self.q = asyncio.Queue(maxsize=96)
         self.name = ""
-        self.video = None
         self.ticket = secrets.token_urlsafe(24)
         self.uid = secrets.token_hex(6)
         self.posted = 0
@@ -274,7 +273,6 @@ class Room:
         self.sheet = None  # The solution sheet open over it, if any.
         self.front = False  # True while the teacher works on the sheet.
         self.assets = {}
-        self.cam = {"on": False}
         self.sizes = {}  # Characters of the page and of the sheet, by "n".
         self.mic = False
         self.last = time.monotonic()
@@ -351,7 +349,6 @@ class Room:
                 t="state",
                 host=bool(self.host),
                 mic=self.mic,
-                cam=self.cam,
             )
         )
 
@@ -418,10 +415,6 @@ class Room:
                 else:
                     objs[m["i"]] = m["s"]
             self.cast(raw, kind == "motion")
-            return
-        if kind == "camera":
-            self.cam = m["cam"]
-            self.cast(self.state(), keep=False)
             return
         if kind in ("pose", "view"):
             if a and a.get("aid") == m.get("aid"):
@@ -565,7 +558,6 @@ async def live(ws: WebSocket, rid: str):
             if previous:
                 asyncio.create_task(previous.ws.close(4409))
             room.mic = False
-            room.cam = {"on": False}
             peer.send('{"t":"ready"}')
             if room.rec:
                 room.rec.clock(True)
@@ -636,8 +628,6 @@ async def live(ws: WebSocket, rid: str):
         log.warning("room %s closed a connection: %s", rid[:6], type(e).__name__)
         await ws.close(4400)
     finally:
-        if peer.video:
-            asyncio.create_task(peer.video.ws.close())
         if writer:
             writer.cancel()
         if peer is room.host:
@@ -646,7 +636,6 @@ async def live(ws: WebSocket, rid: str):
             if room.rec:
                 room.rec.clock(False)
             room.mic = False
-            room.cam = {"on": False}
             room.cast(room.state(), keep=False)
             if not room.ended:
                 log.info("room %s teacher left", rid[:6])

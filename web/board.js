@@ -494,6 +494,10 @@ if (!pupil) {
         }
         if (s.k === "laser" || s.k === "pick") return;
         delete s.rail;
+        if (lengthenRoot(s)) {
+          send({ t: "cancelInk" });
+          return refreshButtons();
+        }
         const onTap = {
           angle: markAngle,
           mid: (x, y) => cevian("mid", x, y),
@@ -706,7 +710,6 @@ function handle(m) {
       online = true;
       publish(true);
       send({ t: "mic", on: !!mic });
-      announceCamera();
       // After a server restart the recording goes on as a new one.
       if (ui.state.recording) askRecord(true);
       started = room.start;
@@ -716,7 +719,6 @@ function handle(m) {
     case "state":
       online = true;
       if (pupil) {
-        receiveCamera(m.cam);
         hasHost = m.host;
         voice = m.mic;
         status(
@@ -769,7 +771,6 @@ function handle(m) {
       renderPeople();
       break;
     case "history":
-      setTicket(m.ticket);
       break;
     case "qa":
       receiveQuestions(m);
@@ -787,7 +788,6 @@ function closeRoom(reason, code) {
   ended = true;
   resetQuestions();
   stopCamera();
-  setTicket(null);
   uploaded.clear();
   stopMic();
   silence();
@@ -841,7 +841,6 @@ function connect() {
   socket.onclose = (e) => {
     if (ws !== socket || ended) return;
     online = false;
-    setTicket(null);
     ui.set({ online });
     if ([4400, 4403, 4404, 4409, 4410, 4429].includes(e.code)) {
       closeRoom(
@@ -969,10 +968,9 @@ async function endLesson() {
   )
     send({ t: "end" });
 }
-function joinLesson(name, noVideo) {
+function joinLesson(name) {
   studentName = name.trim();
   if (!studentName) return;
-  mutedVideo = noVideo;
   ui.close("join");
   room = { rid: location.pathname.split("/")[2] };
   loadQuestionDraft();

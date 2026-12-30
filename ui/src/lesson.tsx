@@ -1,7 +1,7 @@
 import { X } from "lucide-react";
 import { useState } from "react";
 import { Questions, StudentBar } from "./questions";
-import { Button, cn, Field, Toggle, useUI } from "./kit";
+import { Button, cn, Field, useUI, Segments } from "./kit";
 
 function People() {
   const students = useUI((s) => s.students),
@@ -30,6 +30,8 @@ function People() {
 }
 export function Panel() {
   const panel = useUI(s => s.panel), online = useUI(s => s.online);
+  const people = useUI(s => s.students.length);
+  const waiting = useUI(s => s.questions.filter(q => q.status !== "done").length);
   return <>
     {pupil && online && <StudentBar panel={panel}/>}
     {panel && (
@@ -38,13 +40,25 @@ export function Panel() {
         "z-10 flex flex-col overflow-y-auto gap-2 bg-white p-4 pt-2",
         pupil
           ? "fixed right-0 bottom-0 h-[min(78dvh,620px)] w-[min(420px,100%)] rounded-t-3xl pb-[max(16px,env(safe-area-inset-bottom))] shadow-window"
-          : "h-full w-[350px] border-l border-line max-[950px]:absolute max-[950px]:inset-y-0 max-[950px]:right-0 max-[950px]:max-w-full max-[950px]:shadow-window",
+          : "absolute top-[68px] right-2 max-h-[calc(100%-76px)] w-[min(300px,calc(100vw-16px))] rounded-3xl border border-line shadow-window",
       )}
     >
       <div className="flex items-center gap-1">
-        <strong id="panelTitle" className="flex-1 text-base">
-          {panel === "members" ? "Guruh" : "Savol-javob"}
-        </strong>
+        <div id="panelTitle" className="min-w-0 flex-1">
+          {pupil ? (
+            <strong className="text-base">Savol-javob</strong>
+          ) : (
+            <Segments
+              label="Guruh"
+              value={panel}
+              onChange={(next) => next !== panel && panelOpen(next)}
+              items={[
+                ["questions", waiting ? "Savollar · " + waiting : "Savollar"],
+                ["members", "O‘quvchilar · " + people],
+              ]}
+            />
+          )}
+        </div>
         <Button
           id="close"
           size="icon"
@@ -61,15 +75,14 @@ export function Panel() {
   </>;
 }
 export function Join() {
-  const [name, setName] = useState(""),
-    [noVideo, setNoVideo] = useState(false);
+  const [name, setName] = useState("");
   return (
     <form
       id="joinForm"
       className="flex flex-col gap-4"
       onSubmit={(e) => {
         e.preventDefault();
-        joinLesson(name, noVideo);
+        joinLesson(name);
       }}
     >
       <Field
@@ -82,13 +95,6 @@ export function Join() {
         aria-label="Ism"
         value={name}
         onChange={(e) => setName(e.target.value)}
-      />
-      <Toggle
-        id="noVideo"
-        label="Faqat doska va ovoz"
-        note="Internet sekin bo‘lsa, videosiz kiring."
-        on={noVideo}
-        onChange={setNoVideo}
       />
       <Button type="submit" disabled={!name.trim()} look="solid" className="h-12">
         Darsga kirish

@@ -1,6 +1,6 @@
 # SmartBoard 0.5
 
-Ustoz yozadi va gapiradi. O‘quvchilar havoladan kirib tinglashadi, ustoz qabulni ochganda o‘z ismi bilan savol berishadi. Doska va ovoz shu server orqali tarqaladi. Ustoz ixtiyoriy ravishda kamera yoqadi. SmartBoard ekran tasvirini olmaydi. Dars xohishga ko‘ra yozib olinadi: video emas, ovoz va doska harakatlari saqlanadi.
+Ustoz yozadi va gapiradi. O‘quvchilar havoladan kirib tinglashadi, ustoz qabulni ochganda o‘z ismi bilan savol berishadi. Doska va ovoz shu server orqali tarqaladi. Kamera yoqilsa faqat ustozning o‘ziga ko‘rinadi, uzatilmaydi. SmartBoard ekran tasvirini olmaydi. Dars xohishga ko‘ra yozib olinadi: video emas, ovoz va doska harakatlari saqlanadi.
 
 ## Planshetda yozish
 
@@ -22,6 +22,7 @@ Ustoz yozadi va gapiradi. O‘quvchilar havoladan kirib tinglashadi, ustoz qabul
 - **Uchidan surish:** «Belgilash» asbobida har bir shakl uchida tutqich chiqadi. Uchburchak, to‘rtburchak va kesma uchi, aylana radiusi suriladi; umumiy uchli tomonlar va belgilar birga yuradi, burchaklar qiymati shu paytda ko‘rinadi.
 - **Aqlli burchaklar:** kesishgan joy va chiziq ustidagi nuqta ham uch hisoblanadi, chizishda ular yopishadi. «Belgilash»da uchga yoki kesishmaga tegilsa hamma burchaklar doskada qoladi (yana tegilsa ketadi), surilganda qiymati yangilanadi. Yozilgan gradusga tegilsa: x, ?, faqat yoy. Surganda chiziq ustidagi nuqta o‘z o‘rnida qoladi, balandlik 90° da, kesishma kesishmada qoladi. Qo‘shni burchaklar yig‘indisi 180°, uchburchakniki 180° bo‘lib yaxlitlanadi.
 - Tayyor shakllar xossasini saqlaydi: teng yonli, teng tomonli, to‘g‘ri burchakli uchburchak, kvadrat, to‘g‘ri to‘rtburchak, parallelogramm, romb, trapetsiya; teng tomonlar va 90° belgisi o‘zi qo‘yiladi. O‘rta chiziq, ichki va tashqi chizilgan aylana ham bor.
+- **Ildiz:** qalam bilan ildiz belgisini (tomi bilan) chizib, bir lahza ushlab turing: u tekis chiziladi. Tomidan davom etib chiziq torting yoki **Belgilash**da uchidan suring, tom uzayadi.
 - Fazo chizmalari (3D → “Tekislik va chiziq”): perpendikulyar va og‘ma, uch perpendikulyar, tekislikni kesuvchi chiziq, ikki yoqli burchak, kesishuvchi va parallel tekisliklar, ayqash chiziqlar, koordinata o‘qlari.
 - **Yasashlar xossasi bilan** (shakllar oynasida): **mediana** (teng yarmlarga bir xil chiziqchalar), **bissektrisa** (teng yoylar), **balandlik** (90° belgisi, o‘tmas burchakda asos davomi punktir), **parallel** (bir xil yo‘nalish belgisi), **urinma** (aylanaga tegilsa shu nuqtada, tashqaridagi nuqtaga tegilsa ikkalasi, teng kesmalar belgisi bilan), **tomon uzunligi** (katakda, x yoki ?). Uchlar surilganda xossa saqlanadi.
 - **Chiziq turi** (shakllar oynasining pastida): tutash, punktir, shtrix-punktir; kesma, nur, vektor, ikki tomonli strelka.
@@ -214,18 +215,17 @@ Ustoz qurilmaning o‘z ekran yozgichidan foydalansa, pastki paneldagi **Videoga
 ## Kamera va sust internet
 
 1. **Kamera → Doska ustida** rejimida dumaloq yoki to‘rtburchakni tanlang. O‘lchamni sozlang. Yoqilgach kamera oynasini bevosita kerakli joyga suring.
-2. **Kamera → O‘ng panelda** rejimida kamera varaqdan tashqarida turadi. Panel enini 19–45% oralig‘ida belgilang. Ustoz joylashuvni o‘zgartirganda o‘quvchilar ham shu rejimni ko‘radi.
-3. Kamera yoqilgan bo‘lsa jonli dars boshlanishi bilan uzatiladi. Kamera va mikrofon alohida boshqariladi. Ustozning «Kamerani o‘chirish» tugmasi barcha uchun. O‘quvchi kirish vaqtida «Faqat doska va ovoz»ni belgilab videoni o‘zida o‘chirishi mumkin.
-4. Tarmoq uchun asosiy kanal Opus ovozi (24 kbit/s, 40 ms) va JSON chizmalarni olib boradi. Kamera alohida WebSocket kanalida VP8 bilan yuboriladi. Ustoz qurilmasi talabga qarab uch xil sifatgacha kodlaydi. Server o‘quvchining javob kechikishi va navbatiga qarab uning oqimini tanlaydi. 128×96 (4 kadr/s, 19 kbit/s), 256×192 (8 kadr/s, 66 kbit/s) va 480×360 (15 kadr/s, 212 kbit/s) kodek maqsadlari. Bu jami trafik emas. Barcha qatlamlar faol bo‘lsa ustozning yuklash sarfi ularning yig‘indisiga bog‘liq.
+2. **Kamera → O‘ng panelda** rejimida kamera varaqdan tashqarida turadi. Panel enini 19–45% oralig‘ida belgilang.
+3. **Kamera o‘quvchilarga uzatilmaydi.** U faqat ustoz ekranida ko‘rinadi, ekran yozgich bilan video oladiganlar uchun.
+4. Jonli darsda faqat Opus ovozi (24 kbit/s, 40 ms) va JSON chizmalar yuboriladi.
 5. Serverga faqat ko‘rsatilgan betning foni yoki modeli alohida HTTP orqali yuklanadi. Katta fayl birinchi ochilishda ancha trafik olishi mumkin. Model aylantirilganda faqat holati yuboriladi. Bir aktiv 30 MB gacha, xonadagi jami aktivlar 256 MB gacha. Oldin ko‘rsatilgan material xona yopilguncha havolasini olgan qatnashchiga ochiq qolishi mumkin.
-6. Internet juda sust bo‘lsa kamerani o‘chiring. WebSocket ulanishi uzilib qaytsa joriy bet tiklanadi. O‘tkazib yuborilgan ovoz va videoni qayta tinglash yo‘q. Mutlaq uzluksizlik yoki 10 baravar tejash kafolatlanmaydi.
+6. WebSocket ulanishi uzilib qaytsa joriy bet tiklanadi. O‘tkazib yuborilgan ovozni qayta tinglash yo‘q. Mutlaq uzluksizlik kafolatlanmaydi.
 
 ## Tekshiruvlar
 
 Server bitta jarayonda ishlaydi. Ishlayotgan mahalliy serverga nisbatan ikkinchi terminalda shu Python muhitidan quyidagilarni bajaring.
 
 - **python load_test.py** bilan 200 ulanish, 201-ulanishni rad etish, doska, 3D burilish va audio paketlar tekshiriladi.
-- **python video_test.py** bilan 200 virtual tinglovchi, alohida video kanallari va bitta tinglovchining kechikishiga moslashish tekshiriladi. Sintetik paketlardan foydalanadi. Bu 200 ta haqiqiy planshetda o‘tkazilgan sinov emas.
 - **python reliability_test.py** bilan xona limiti, to‘lgan bet, noto‘g‘ri xabar va ustozning qaytishi tekshiriladi. BOARD_PIN qo‘yilgan bo‘lsa, ikkala terminalda bir xil bo‘lsin.
 - **python questions_test.py** bilan savol qabuli, limit, «Menda ham shu savol», so‘rov va qayta ulanish 100 ta ulanishda tekshiriladi. Boshqa portdagi server uchun BOARD_TEST=127.0.0.1:PORT bering.
 - **python records_test.py** bilan darsni yozib olish, yozuvga o‘quvchi ma’lumoti tushmasligi va uni faqat egasi o‘chira olishi tekshiriladi.

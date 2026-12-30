@@ -8,7 +8,6 @@ import {
   Grid3x3,
   Hand,
   LogOut,
-  MessageSquare,
   Mic,
   MicOff,
   Minus,
@@ -228,18 +227,11 @@ function Calls() {
       <Call
         id="members"
         icon={Users}
-        text="Guruh"
-        on={panel === "members"}
-        badge={students.length}
-        onClick={() => panelOpen("members")}
-      />
-      <Call
-        id="questions"
-        icon={MessageSquare}
-        text={mode === "open" ? "Qabul ochiq" : "Savollar"}
-        on={panel === "questions"}
-        badge={questions.filter((q) => q.status !== "done").length || undefined}
-        onClick={() => panelOpen("questions")}
+        text={mode === "open" ? "Qabul ochiq" : "Guruh"}
+        on={!!panel}
+        // The number that asks for attention: questions that wait, else who is here.
+        badge={questions.filter((q) => q.status !== "done").length || students.length}
+        onClick={() => panelOpen(panel || (questions.some((q) => q.status !== "done") || mode === "open" ? "questions" : "members"))}
       />
       <Call id="end" icon={LogOut} text="Tugatish" tone="danger" onClick={endLesson} />
     </div>

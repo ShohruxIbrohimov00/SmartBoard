@@ -34,6 +34,16 @@ main {
   overflow: hidden;
   container-type: inline-size;
 }
+/* The group panel lies over the right of the board. It never takes room from it,
+   so the paper does not move or change size when the panel comes and goes. */
+#side {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 10;
+  max-width: 100%;
+}
 /* Tools float over the paper without catching the pen between them. */
 #over {
   position: absolute;

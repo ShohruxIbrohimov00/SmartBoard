@@ -240,7 +240,7 @@ declare function clearPoints(): void;
 // Lesson
 declare function begin(): void;
 declare function endLesson(): void;
-declare function joinLesson(name: string, noVideo: boolean): void;
+declare function joinLesson(name: string): void;
 declare function panelOpen(name: string): void;
 declare function saveQuestionDraft(draft: State["questionDraft"]): void;
 declare function setMarking(on: boolean): void;
@@ -259,7 +259,6 @@ declare function pressAudio(): void;
 declare function openCamera(): void;
 declare function pressCamera(): void;
 declare function chooseCamera(id: string): void;
-declare function chooseQuality(q: string): void;
 declare function changeCamera(patch: object, final?: boolean): void;
 // Account and notebooks
 declare function openAccount(note?: string): void;

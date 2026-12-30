@@ -30,7 +30,6 @@ export function CameraWindow() {
   const cam = useUI((s) => s.cam),
     devices = useUI((s) => s.devices),
     device = useUI((s) => s.device),
-    quality = useUI((s) => s.quality),
     status = useUI((s) => s.camStatus),
     busy = useUI((s) => s.camBusy);
   return (
@@ -94,19 +93,6 @@ export function CameraWindow() {
           />
         </Label>
       )}
-      <Label text="Video sifati">
-        <Choice
-          id="quality"
-          label="Video sifati"
-          value={quality}
-          onChange={chooseQuality}
-          items={[
-            ["2", "Avtomatik"],
-            ["1", "Tejamkor"],
-            ["0", "Eng past"],
-          ]}
-        />
-      </Label>
       <Button
         id="camOn"
         look={cam.on ? "danger" : "solid"}

@@ -447,6 +447,8 @@ function handles() {
     if (!out.some((h) => close(h.at, at))) out.push({ at, end: ends.some((c) => close(c, at)) });
   // A circle drawn for a triangle has the size that the triangle gives it.
   for (const s of ink) if (s.k === "circle" && !s.r) out.push({ at: radiusHandle(s), circle: s, end: true });
+  // The roof of a root is pulled by its end.
+  for (const s of ink) if (s.k === "root") out.push({ at: [s.p[2], s.p[1]], root: s, end: true });
   return out;
 }
 function drawShapeHandles() {
@@ -558,7 +560,8 @@ addEventListener(
     unpick();
     if (asked >= 0) return askAngle(asked);
     const circle = grab.circle ? page().ink.indexOf(grab.circle) : -1,
-      state = circle < 0 && grab.end ? Planimetry.hold(page().ink, grab.at) : null,
+      root = grab.root ? page().ink.indexOf(grab.root) : -1,
+      state = circle < 0 && root < 0 && grab.end ? Planimetry.hold(page().ink, grab.at) : null,
       id = e.pointerId;
     // Strokes with a point that the drag moves.
     // Every point that some rule may move when this one does.
@@ -569,7 +572,7 @@ addEventListener(
         : [r.n],
       moved = new Set(state ? [state.grabbed, ...state.rules.flatMap(touched)].flatMap((n) => state.nodes[n].refs.map((r) => r.i)) : []),
       held = new Set(state ? state.nodes[state.grabbed].refs.map((r) => r.i) : []),
-      ids = circle >= 0 ? [circle] : [...moved].filter((i) => corners(page().ink[i]).length);
+      ids = circle >= 0 || root >= 0 ? [] .concat(circle >= 0 ? circle : []) : [...moved].filter((i) => corners(page().ink[i]).length);
     let before = null,
       sent = null,
       last = 0,
@@ -591,7 +594,7 @@ addEventListener(
     const move = (m) => {
       if (m.pointerId !== id) return;
       // A crossing is not a corner of anything: it moves with its sides.
-      if (!state && circle < 0) return;
+      if (!state && circle < 0 && root < 0) return;
       const to = localPoint(m.clientX, m.clientY);
       if (!before) {
         if (Math.hypot(to.x - at.x, to.y - at.y) < px(4)) return;
@@ -599,7 +602,11 @@ addEventListener(
         sent = before;
         remember();
       }
-      if (circle >= 0) {
+      if (root >= 0) {
+        const s = page().ink[root],
+          u = limit(to.x, s.p[0] + (s.p[3] - s.p[1]) * 0.9, 1600);
+        replaceStroke(root, [{ ...s, id: strokeID(), p: [s.p[0], s.p[1], round2(u), s.p[3]] }]);
+      } else if (circle >= 0) {
         const s = page().ink[circle],
           cx = (s.p[0] + s.p[2]) / 2,
           cy = (s.p[1] + s.p[3]) / 2,
@@ -690,7 +697,7 @@ addEventListener(
       clearTimeout(trail);
       board.querySelector("#shapeMeasure")?.remove();
       if (!before) {
-        if (m.type === "pointerup" && circle < 0) pinAngles(grab.at);
+        if (m.type === "pointerup" && circle < 0 && root < 0) pinAngles(grab.at);
         return;
       }
       sendChanges(sent);
@@ -704,6 +711,27 @@ addEventListener(
   },
   true,
 );
+// A level line drawn on from the end of a root's roof makes the roof longer.
+function lengthenRoot(s) {
+  if (s.k !== "pen" && s.k !== "line") return false;
+  const xs = s.p.filter((_, i) => i % 2 === 0),
+    ys = s.p.filter((_, i) => i % 2 === 1),
+    [x, u] = [s.p[0], s.p.at(-2)],
+    ink = page().ink;
+  const i = ink.findLastIndex((r) => {
+    if (r.k !== "root") return false;
+    const [, y, end, bottom] = r.p,
+      near = (bottom - y) * 0.2;
+    return Math.abs(x - end) < Math.max(near, px(12)) && u - end > px(8) && ys.every((v) => Math.abs(v - y) < near) && Math.min(...xs) > end - Math.max(near, px(12));
+  });
+  if (i < 0) return false;
+  const before = snapshot(),
+    r = ink[i];
+  remember();
+  replaceStroke(i, [{ ...r, id: strokeID(), p: [r.p[0], r.p[1], round2(Math.max(...xs)), r.p[3]] }]);
+  commitEdit(before);
+  return true;
+}
 function outline(s) {
   const p = s.p,
     [x, y] = p,
@@ -736,6 +764,8 @@ function outline(s) {
       return tickLines(s).flat();
     case "len":
       return [lengthMark(s).at];
+    case "root":
+      return rootLine(s);
     case "ruler":
     case "protractor":
       return instrumentOutline(s);
@@ -886,7 +916,7 @@ function eraseTo(x, y) {
     const s = ink[i];
     // Pictures and graphs are removed with the lasso, never by accident.
     if (["img", "graph", "ruler", "protractor"].includes(s.k) || !near(s, from, at, r)) continue;
-    const parts = toolPrefs.whole || ["text", "point", "angle", "tick", "len"].includes(s.k) || s.r
+    const parts = toolPrefs.whole || ["text", "point", "angle", "tick", "len", "root"].includes(s.k) || s.r
       ? covers(s, at) || touches(s, from, at, r)
         ? []
         : null

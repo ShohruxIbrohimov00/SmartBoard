@@ -6,9 +6,8 @@ import os
 import re
 import shutil
 import time
-from collections import deque
 from pathlib import Path
-from fastapi import Request, Response, WebSocket, WebSocketDisconnect, HTTPException
+from fastapi import Request, Response, HTTPException
 from fastapi.responses import FileResponse
 
 FILES = Path(os.getenv("DATA_DIR") or Path(__file__).parent / "data") / "rooms"
@@ -69,65 +68,6 @@ def check_origin(ws):
     )
 
 
-class Link:
-    def __init__(self, ws, peer):
-        self.ws = ws
-        self.peer = peer
-        self.sent = deque()
-        self.layer = 0
-        self.ceiling = 2
-        self.stable = time.monotonic()
-        self.key = True
-        self.queue = asyncio.Queue(4)
-
-    def down(self):
-        self.layer = max(0, self.layer - 1)
-        self.stable = time.monotonic()
-        self.key = True
-
-    def put(self, packet):
-        # Start a fresh prediction chain after any loss or layer change.
-        if packet[0] != self.layer:
-            return
-        now = time.monotonic()
-        if (
-            self.sent
-            and now - self.sent[0] > 0.6
-            or len(self.sent) >= 6
-            or self.queue.full()
-            or self.peer.q.qsize() > 5
-        ):
-            self.down()
-            return
-        if self.key and not packet[1]:
-            return
-        self.key = False
-        self.sent.append(now)
-        self.queue.put_nowait(packet)
-
-    def ack(self):
-        if not self.sent:
-            return
-        now = time.monotonic()
-        latency = now - self.sent.popleft()
-        if latency > 0.45:
-            self.down()
-        elif latency > 0.24:
-            self.stable = now
-        elif now - self.stable > 5 and self.layer < self.ceiling and len(self.sent) < 3:
-            self.layer += 1
-            self.key = True
-            self.stable = now
-
-    async def pump(self):
-        try:
-            while True:
-                msg = await self.queue.get()
-                await self.ws.send_bytes(msg)
-        except (RuntimeError, OSError, WebSocketDisconnect):
-            pass
-
-
 def register(app, find):
     @app.put("/asset/{rid}/{aid}")
     async def upload(rid: str, aid: str, request: Request):
@@ -178,79 +118,3 @@ def register(app, find):
                 "X-Content-Type-Options": "nosniff",
             },
         )
-
-    @app.websocket("/video/{rid}")
-    async def video(ws: WebSocket, rid: str):
-        if not check_origin(ws):
-            return await ws.close()
-        await ws.accept()
-        room = await find(rid)
-        if not room:
-            return await ws.close(4404)
-        peer = link = writer = None
-        try:
-            ticket = await asyncio.wait_for(ws.receive_text(), 6)
-            peer = next(
-                (v for v in [room.host, *room.viewers] if v and v.ticket == ticket),
-                None,
-            )
-            if not peer or room.ended:
-                return await ws.close(4403)
-            if peer.video:
-                asyncio.create_task(peer.video.ws.close())
-            link = peer.video = Link(ws, peer)
-            if room.host is peer:
-                last = None
-                cap = 0
-                while room.host is peer and peer.video is link:
-                    pkt = await ws.receive_bytes()
-                    if len(pkt) == 3 and pkt[0] == 3:
-                        cap = min(2, pkt[1])
-                        continue
-                    if len(pkt) < 3 or len(pkt) > 180000 or pkt[0] > 2 or pkt[1] > 1:
-                        raise ValueError()
-                    if not room.cam.get("on"):
-                        continue
-                    layers = {0}
-                    for v in room.viewers:
-                        if v.video:
-                            if v.video.layer > cap:
-                                v.video.layer = cap
-                                v.video.key = True
-                                v.video.stable = time.monotonic()
-                            v.video.put(pkt)
-                            layers.add(v.video.layer)
-                    mask = sum(1 << i for i in layers)
-                    if mask != last:
-                        await ws.send_text(str(mask))
-                        last = mask
-            else:
-                writer = asyncio.create_task(link.pump())
-                while peer in room.viewers and peer.video is link:
-                    msg = await ws.receive_text()
-                    if msg == "ok":
-                        link.ack()
-                    elif msg in ("0", "1", "2"):
-                        link.ceiling = int(msg)
-                        link.layer = min(link.layer, link.ceiling)
-                        link.key = True
-                    elif msg == "key":
-                        link.key = True
-        except (
-            RuntimeError,
-            WebSocketDisconnect,
-            TimeoutError,
-            OSError,
-            ValueError,
-            KeyError,
-        ):
-            pass
-        finally:
-            if writer:
-                writer.cancel()
-            if peer and peer.video is link:
-                peer.video = None
-            try:
-                await ws.close()
-            except (RuntimeError, OSError):
-                pass
