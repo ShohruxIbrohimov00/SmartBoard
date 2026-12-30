@@ -159,9 +159,13 @@ async function exportMP4({ audio = "aac", fps = 30, progress = () => {} } = {}) 
       await new Promise((ok) => setTimeout(ok, 20));
     if (waiting()) throw Error("Darsdagi fayl ochilmadi");
   }
+  // The board's last picture. While a line is being written nothing else changes, so the
+  // picture is used again and only the new line is painted over it.
+  let kept = { text: "", img: null };
   async function picture(node, box, scale, origin) {
     const copy = node.cloneNode(true);
     copy.querySelector("#laserLayer")?.replaceChildren();
+    copy.querySelector("#temp")?.replaceChildren();
     for (const image of copy.querySelectorAll("image")) {
       const href = image.getAttribute("href");
       if (href?.startsWith("blob:")) image.setAttribute("href", await dataURL(href));
@@ -170,12 +174,16 @@ async function exportMP4({ audio = "aac", fps = 30, progress = () => {} } = {}) 
     copy.setAttribute("width", box.width * scale);
     copy.setAttribute("height", box.height * scale);
     copy.removeAttribute("style");
-    const url = URL.createObjectURL(
-        new Blob([new XMLSerializer().serializeToString(copy)], { type: "image/svg+xml" }),
-      ),
+    const text = new XMLSerializer().serializeToString(copy);
+    let img = node === board && kept.text === text ? kept.img : null;
+    if (!img) {
+      const url = URL.createObjectURL(new Blob([text], { type: "image/svg+xml" }));
       img = new Image();
-    img.src = url;
-    await img.decode();
+      img.src = url;
+      await img.decode();
+      URL.revokeObjectURL(url);
+      if (node === board) kept = { text, img };
+    }
     ctx.drawImage(
       img,
       (box.x - origin.x) * scale,
@@ -183,7 +191,36 @@ async function exportMP4({ audio = "aac", fps = 30, progress = () => {} } = {}) 
       box.width * scale,
       box.height * scale,
     );
-    URL.revokeObjectURL(url);
+  }
+  // Canvas painting in the units of the board.
+  function onBoard(scale, origin) {
+    const t = board.getScreenCTM();
+    ctx.setTransform(t.a * scale, t.b * scale, t.c * scale, t.d * scale, (t.e - origin.x) * scale, (t.f - origin.y) * scale);
+  }
+  // The line being written: the paths and circles that shape() makes.
+  function paintWriting(scale, origin) {
+    ctx.save();
+    onBoard(scale, origin);
+    ctx.lineCap = ctx.lineJoin = "round";
+    for (const n of $("#temp").children) {
+      const of = (name) => n.getAttribute(name);
+      let path;
+      if (n.tagName === "circle") {
+        path = new Path2D();
+        path.arc(+of("cx"), +of("cy"), +of("r"), 0, 2 * Math.PI);
+      } else path = new Path2D(of("d"));
+      ctx.globalAlpha = +(of("opacity") ?? 1);
+      if (of("fill") !== "none") {
+        ctx.fillStyle = of("fill");
+        ctx.fill(path);
+      }
+      if (of("stroke") !== "none") {
+        ctx.strokeStyle = of("stroke");
+        ctx.lineWidth = +of("stroke-width");
+        ctx.stroke(path);
+      }
+    }
+    ctx.restore();
   }
   // What a box shows is cut to the paper or window that holds it.
   function clipTo(node, scale, origin) {
@@ -202,9 +239,8 @@ async function exportMP4({ audio = "aac", fps = 30, progress = () => {} } = {}) 
   function paintLaser(ms, scale, origin) {
     const trails = lit(ms).filter((m) => m.n === page().n);
     if (!trails.length) return;
-    const t = board.getScreenCTM();
     ctx.save();
-    ctx.setTransform(t.a * scale, t.b * scale, t.c * scale, t.d * scale, (t.e - origin.x) * scale, (t.f - origin.y) * scale);
+    onBoard(scale, origin);
     ctx.strokeStyle = ctx.shadowColor = "#ff2d2d";
     ctx.lineCap = ctx.lineJoin = "round";
     ctx.shadowBlur = 3 * scale;
@@ -237,7 +273,10 @@ async function exportMP4({ audio = "aac", fps = 30, progress = () => {} } = {}) 
       }
       for (const svg of layer.querySelectorAll("svg"))
         if (shown(svg)) await picture(svg, svg.getBoundingClientRect(), scale, origin);
-      if (layer.id === "paper") paintLaser(ms, scale, origin);
+      if (layer.id === "paper") {
+        paintWriting(scale, origin);
+        paintLaser(ms, scale, origin);
+      }
       ctx.restore();
       // The blue frame of the solution window.
       if (layer.id === "sheetBody") {
@@ -350,7 +389,14 @@ async function exportMP4({ audio = "aac", fps = 30, progress = () => {} } = {}) 
   const end = tape.total / 1000;
   let since = 0,
     frames = 0,
-    glowing = false;
+    glowing = false,
+    encoding;
+  // The frame is copied from the canvas at once, so the canvas is free to be painted.
+  async function encode(from, length) {
+    await encoding;
+    encoding = video.add(from, length);
+    encoding.catch(() => {}); // It is thrown where it is awaited.
+  }
   for (let i = 1; i / fps < end; i++) {
     const t = i / fps,
       next = tape.next;
@@ -363,14 +409,15 @@ async function exportMP4({ audio = "aac", fps = 30, progress = () => {} } = {}) 
     glowing = glows;
     if (changed || t - since >= 1) {
       // The canvas still holds the picture that was true from `since` until now.
-      await video.add(since, t - since);
+      await encode(since, t - since);
       frames++;
       since = t;
       if (changed) await paintFrame(t * 1000);
     }
     await step(0.1 + (0.9 * t) / end);
   }
-  await video.add(since, Math.max(1 / fps, end - since));
+  await encode(since, Math.max(1 / fps, end - since));
+  await encoding;
   frames++;
   watcher.disconnect();
   await output.finalize();
