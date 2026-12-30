@@ -4,6 +4,7 @@ import {
   ChevronRight,
   CircleDot,
   EyeOff,
+  Grid3x3,
   Hand,
   LogOut,
   MessageSquare,
@@ -20,7 +21,54 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import type { ReactNode } from "react";
-import { Button, cn, IconButton, useUI } from "./kit";
+import { Button, cn, IconButton, Pop, useUI } from "./kit";
+import { papers } from "./settings";
+
+const tones: [string, string][] = [
+  ["", "Oq"],
+  ["#fff6dc", "Sarg‘ish"],
+  ["#e8f6ec", "Yashil"],
+  ["#e7f1fd", "Ko‘k"],
+  ["#fdecef", "Pushti"],
+];
+// Applies to what is being written on: the page, or the solution window over it.
+function Paper() {
+  const paper = useUI((s) => s.paper),
+    tone = useUI((s) => s.paperTone);
+  return (
+    <Pop
+      side="top"
+      trigger={
+        <Button id="paperButton" size="icon" className="max-[470px]:hidden" aria-label="Qog‘oz turi va rangi" title="Qog‘oz turi va rangi">
+          <Grid3x3 size={20} />
+        </Button>
+      }
+    >
+      <div id="paperMenu" className="flex w-56 flex-col gap-1">
+        {papers.map(([kind, name]) => (
+          <Button key={kind} data-paper={kind} size="sm" on={paper === kind} className="justify-start" onClick={() => setPaper(kind)}>
+            {name}
+          </Button>
+        ))}
+        <div className="mt-1 flex justify-between border-t border-line pt-2">
+          {tones.map(([color, name]) => (
+            <button
+              key={color}
+              type="button"
+              data-tone={color}
+              aria-label={name}
+              title={name}
+              aria-pressed={tone === color}
+              className={cn("size-9 rounded-full border border-line", tone === color && "ring-2 ring-blue ring-offset-1")}
+              style={{ background: color || "white" }}
+              onClick={() => setTone(color)}
+            />
+          ))}
+        </div>
+      </div>
+    </Pop>
+  );
+}
 
 const group = "flex items-center rounded-2xl";
 function Pages() {
@@ -50,6 +98,7 @@ function Pages() {
         onClick={() => changePage(n + 1)}
       />
       <IconButton id="plus" look="soft" icon={Plus} label="Yangi sahifa" onClick={addPage} />
+      <Paper />
     </div>
   );
 }
@@ -75,7 +124,7 @@ function Call({
     <Button
       look={tone ?? "quiet"}
       {...rest}
-      className="relative h-12 min-w-16 flex-col gap-0.5 px-2 text-[11.5px] leading-none max-[420px]:min-w-0 max-[420px]:px-1 max-[420px]:text-[10.5px] [@media(max-height:550px)]:h-10"
+      className="relative h-12 min-w-16 flex-col gap-0.5 px-2 text-[11.5px] leading-none max-[420px]:min-w-0 max-[420px]:px-0.5 max-[420px]:text-[10px] [@media(max-height:550px)]:h-10"
     >
       <Icon size={21} strokeWidth={1.8} />
       {text}
@@ -103,7 +152,7 @@ function Calls() {
     filming = useUI((s) => s.filming),
     panel = useUI((s) => s.panel);
   return (
-    <div className={cn(group, "gap-1")}>
+    <div className={cn(group, "gap-1 max-[430px]:gap-0")}>
       <Call id="camButton" icon={cam ? Video : VideoOff} text="Kamera" on={cam} onClick={openCamera} />
       <Call
         id="audio"

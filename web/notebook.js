@@ -678,6 +678,14 @@ async function exportPDF() {
           height: h * scale,
         });
       }
+      if (a.tone && !a.aid)
+        sheet.drawRectangle({
+          x: 0,
+          y: 0,
+          width: 1600 * scale,
+          height: h * scale,
+          color: rgb(...a.tone.slice(1).match(/../g).map((x) => parseInt(x, 16) / 255)),
+        });
       if (a.grid) exportPaper(a, sheet, scale, h);
       if (a.solids?.length) exportSolids(a, sheet, scale, h);
       for (const s of a.ink) {

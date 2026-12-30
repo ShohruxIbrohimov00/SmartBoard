@@ -68,6 +68,7 @@ type State = {
   smart: boolean;
   cube: boolean;
   paper: string;
+  paperTone: string;
   canUndo: boolean;
   canRedo: boolean;
   picked: boolean;
@@ -183,6 +184,7 @@ declare function setTablet(patch: Partial<Tablet>): void;
 declare function changePage(n: number): void;
 declare function addPage(): void;
 declare function setPaper(kind: string): void;
+declare function setTone(tone: string): void;
 declare function clearPage(): void;
 declare function openOrganizer(): void;
 declare function movePage(from: number, to: number): void;

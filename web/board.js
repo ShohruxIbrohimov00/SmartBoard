@@ -119,6 +119,7 @@ function render(n = pageNo, total = pages.length) {
   for (const s of a.ink) shape(s, $("#strokes"));
   ui.set({
     paper: a.grid === true ? "grid" : a.grid || "plain",
+    paperTone: a.tone || "",
     pageNo: n,
     total,
     bookTitle: cloud.title,
@@ -288,12 +289,18 @@ function redoStep() {
   }
 }
 function addPage() {
-  pages.push({ ...blank(), grid: parent().grid });
+  pages.push({ ...blank(), grid: parent().grid, tone: parent().tone });
   changePage(pages.length - 1);
 }
 function setPaper(kind) {
   remember();
   page().grid = kind === "grid" || (kind !== "plain" && kind);
+  sync();
+}
+function setTone(tone) {
+  remember();
+  if (tone) page().tone = tone;
+  else delete page().tone;
   sync();
 }
 function clearPage() {

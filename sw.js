@@ -1,5 +1,5 @@
 // Only the teacher application shell. No live requests, room URLs or documents.
-const version = "smartboard-shell-23";
+const version = "smartboard-shell-24";
 const files = [
   "/",
   "/web/board.css",

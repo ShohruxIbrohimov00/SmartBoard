@@ -14,6 +14,7 @@ const ui = (() => {
     smart: true,
     cube: true,
     paper: "grid",
+    paperTone: "",
     canUndo: false,
     canRedo: false,
     picked: false,

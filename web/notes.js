@@ -366,6 +366,11 @@ function addNote(x, y) {
   redrawMarks();
   sendNotes();
   openSheet(note.id);
+  // The solution is written on squares, in the colour of the sheet under it.
+  if (a.tone && page().sheet && !page().ink.length) {
+    page().tone = a.tone;
+    sync();
+  }
 }
 async function renameNote() {
   const note = parent().notes.find((o) => o.id === openNote);

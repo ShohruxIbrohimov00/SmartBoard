@@ -165,6 +165,9 @@ function drawPaper(a, target) {
   target.replaceChildren();
   const h = a.h || 900,
     kind = a.grid;
+  // The colour of a blank sheet. A PDF page or a picture has its own.
+  if (a.tone && !a.aid && !a.model)
+    target.append(svgNode("rect", { width: 1600, height: h, fill: a.tone }));
   if (!kind) return;
   const id = "paper-" + ++papers,
     tall = kind === "lines" ? 60 : 40;
