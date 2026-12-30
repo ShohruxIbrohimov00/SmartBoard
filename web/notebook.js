@@ -691,10 +691,12 @@ async function exportPDF() {
       for (const s of a.ink) {
         // Instruments are not part of the notes.
         if (s.k === "ruler" || s.k === "protractor") continue;
-        if (s.k === "img" || s.k === "text" || s.k === "graph") {
-          const data = await objectImage(s);
+        if (["img", "text", "graph", ...FIGURE_PICTURES].includes(s.k)) {
+          // On a dark sheet the picture is drawn in chalk and without white rims.
+          const chalk = darkTone(a.tone) && !a.aid && FIGURE_PICTURES.includes(s.k),
+            data = await objectImage(chalk && s.c === BLACK_INK ? { ...s, c: CHALK } : s, a.aid ? "" : a.tone);
           if (!data) continue;
-          let [x, y, u, v] = s.p;
+          let [x, y, u, v] = FIGURE_PICTURES.includes(s.k) ? figureBox(s) : s.p;
           if (s.g?.min) [u, v] = [x + (s.g.size?.[0] || 600), y + (s.g.size?.[1] || 450)];
           sheet.drawImage(
             data.type === "image/png"
@@ -877,9 +879,29 @@ function exportPaper(a, sheet, scale, h) {
   }
 }
 // The standard PDF fonts lack Uzbek and Cyrillic letters, so text goes in as a picture.
-async function objectImage(s) {
+// A number line or unit circle goes into the PDF as a picture: its signs need no PDF font.
+const FIGURE_PICTURES = ["axis", "unit", "sector", "arc", "ngon", "chart"];
+async function figurePicture(s, tone) {
+  const [x, y, u, v] = figureBox(s),
+    k = Math.min(2, 4000 / Math.max(u - x, v - y)),
+    svg = svgNode("svg", { viewBox: [x, y, u - x, v - y].join(" "), width: Math.ceil((u - x) * k), height: Math.ceil((v - y) * k) });
+  shape(s, svg);
+  // The white rims that keep the writing readable take the colour of the sheet.
+  if (tone) for (const n of svg.querySelectorAll('[stroke="white"]')) n.setAttribute("stroke", tone);
+  const img = new Image();
+  img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(new XMLSerializer().serializeToString(svg));
+  await img.decode();
+  // A clear canvas: the paper of the page shows through.
+  const c = el("canvas");
+  c.width = img.width;
+  c.height = img.height;
+  c.getContext("2d").drawImage(img, 0, 0);
+  return new Promise((ok) => c.toBlob(ok, "image/png"));
+}
+async function objectImage(s, tone) {
   if (s.k === "img") return assets.get(s.aid);
   if (s.k === "graph") return graphPicture(s);
+  if (FIGURE_PICTURES.includes(s.k)) return figurePicture(s, tone);
   const [x, y, u, v] = s.p,
     k = Math.min(4, 4000 / Math.max(u - x, v - y)),
     c = el("canvas"),

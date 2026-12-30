@@ -20,6 +20,21 @@ export function GraphPanel() {
   const write = (i: number, value: string) => setGraph({ f: rows.map((f, k) => (k === i ? value : f)) });
   const typing = active !== null && active < rows.length;
   const tool = "size-8 shrink-0";
+  const op = graph.op || [],
+    cycle = (i: number) => {
+      const all = ["=", ">", "<", "≥", "≤"];
+      setGraph({ op: rows.map((_, k) => (k === i ? all[(all.indexOf(op[k] || "=") + 1) % all.length] : op[k] || "=")) }, true);
+    };
+  const slider = (label: string, value: number, min: number, max: number, step: number, change: (v: number) => void) => (
+    <div className="flex items-center gap-2 px-1">
+      <span className="w-20 shrink-0 tabular-nums">
+        {label} = {value}
+      </span>
+      <div className="flex-1">
+        <Slide label={label} min={min} max={max} step={step} value={value} onChange={(v) => change(Math.round(v * 10) / 10)} onDone={commitGraph} />
+      </div>
+    </div>
+  );
   return (
     <section
       id="graphPanel"
@@ -57,7 +72,9 @@ export function GraphPanel() {
         <div key={i}>
           <div className="flex items-center gap-1.5">
             <i className="size-3 shrink-0 rounded-full" style={{ background: GRAPH_COLORS[i] }} />
-            <span className="text-soft">y =</span>
+            <button type="button" data-sign={i} className="shrink-0 rounded-md px-1 text-soft hover:bg-black/5" title="Tengsizlik: bosib almashtiring" onClick={() => cycle(i)}>
+              y {op[i] || "="}
+            </button>
             <input
               data-formula={i}
               value={f}
@@ -75,7 +92,7 @@ export function GraphPanel() {
               onChange={(e) => write(i, e.target.value)}
             />
             {rows.length > 1 && (
-              <button type="button" aria-label="Funksiyani o‘chirish" className="text-soft" onClick={() => setGraph({ f: rows.filter((_, k) => k !== i) }, true)}>
+              <button type="button" aria-label="Funksiyani o‘chirish" className="text-soft" onClick={() => setGraph({ f: rows.filter((_, k) => k !== i), op: op.filter((_, k) => k !== i) }, true)}>
                 <X size={16} />
               </button>
             )}
@@ -106,6 +123,26 @@ export function GraphPanel() {
           </div>
         </div>
       ))}
+      <div className="flex gap-1.5">
+        <Button id="graphArea" className="h-9 flex-1" on={!!graph.area} title="Egri chiziq ostidagi yoki ikki chiziq orasidagi yuza" onClick={() => setGraph({ area: graph.area ? null : areaLimits(graph) }, true)}>
+          ∫ Yuza
+        </Button>
+        <Button id="graphTable" className="h-9 flex-1" on={!!graph.table} title="Qiymatlar jadvali" onClick={() => setGraph({ table: graph.table ? null : [-3, 1] }, true)}>
+          ▦ Jadval
+        </Button>
+      </div>
+      {graph.area && (
+        <>
+          {slider("a", graph.area[0], -10, 10, 0.1, (v) => setGraph({ area: [v, graph.area![1]] }))}
+          {slider("b", graph.area[1], -10, 10, 0.1, (v) => setGraph({ area: [graph.area![0], v] }))}
+        </>
+      )}
+      {graph.table && (
+        <>
+          {slider("x₀", graph.table[0], -10, 10, 0.5, (v) => setGraph({ table: [v, graph.table![1]] }))}
+          {slider("qadam", graph.table[1], 0.1, 5, 0.1, (v) => setGraph({ table: [graph.table![0], v] }))}
+        </>
+      )}
       {typing && (
         <MathKeyboard field={`[data-formula="${active}"]`} value={rows[active]} write={(v) => write(active, v)} done={() => { commitGraph(); setActive(null); }} />
       )}

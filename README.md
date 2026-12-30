@@ -25,6 +25,12 @@ Ustoz yozadi va gapiradi. O‘quvchilar havoladan kirib tinglashadi, ustoz qabul
 - **Ildiz:** qalam bilan ildiz belgisini (tomi bilan) chizib, bir lahza ushlab turing: u tekis chiziladi. Tomidan davom etib chiziq torting yoki **Belgilash**da uchidan suring, tom uzayadi.
 - **Integral:** integral belgisini chizib ushlab turing. **Belgilash**da pastki uchidan surib balandligini o‘zgartiring, chegaralarini qalam bilan yozing. Tekshiruvi: `node snap_test.js`.
 - **Qavslar ( ) [ ] { }, yig‘indi Σ, strelka:** bir chiziqda chizib ushlab turing. Strelkani o‘qdan boshlab, uchidan qaytib chizing. Qavsni pastki uchidan cho‘zsa bo‘ladi.
+- **Son o‘qi:** torting. O‘qqa tegish — nuqta (to‘la, bo‘sh, o‘chadi), ustiga — oraliq ishorasi (+, −), nuqta ostiga — soni, oraliq ostiga — shtrix.
+- **Birlik aylana:** markazdan torting, nuqtani suring: burchak, radian, sin va cos o‘zi chiqadi.
+- **Grafikda:** `y =` ustiga bosib tengsizlik (>, <, ≥, ≤) tanlang — soha bo‘yaladi. **∫ Yuza** — egri chiziq ostidagi yoki ikki chiziq orasidagi yuza, qiymati bilan. **Jadval** — qiymatlar jadvali.
+- **Sektor, yoy:** markazdan torting, uchlarini suring; markaziy burchak yoziladi.
+- **Muntazam ko‘pburchak:** markazdan torting; ichiga tegsangiz tomonlar soni ortadi (3–12).
+- **Diagramma:** joyini torting, `A=5; B=8; C=3` deb yozing. Ustunli va doiraviy; o‘rtacha va mediana.
 - Fazo chizmalari (3D → “Tekislik va chiziq”): perpendikulyar va og‘ma, uch perpendikulyar, tekislikni kesuvchi chiziq, ikki yoqli burchak, kesishuvchi va parallel tekisliklar, ayqash chiziqlar, koordinata o‘qlari.
 - **Yasashlar xossasi bilan** (shakllar oynasida): **mediana** (teng yarmlarga bir xil chiziqchalar), **bissektrisa** (teng yoylar), **balandlik** (90° belgisi, o‘tmas burchakda asos davomi punktir), **parallel** (bir xil yo‘nalish belgisi), **urinma** (aylanaga tegilsa shu nuqtada, tashqaridagi nuqtaga tegilsa ikkalasi, teng kesmalar belgisi bilan), **tomon uzunligi** (katakda, x yoki ?). Uchlar surilganda xossa saqlanadi.
 - **Chiziq turi** (shakllar oynasining pastida): tutash, punktir, shtrix-punktir; kesma, nur, vektor, ikki tomonli strelka.

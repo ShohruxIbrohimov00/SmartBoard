@@ -56,6 +56,12 @@ const groups: [string, Tool[]][] = [
       ["circle", "Aylana", Circle],
       ["compass", "Sirkul: markazdan tortib chizish", DraftingCompass],
       ["point", "Nuqta: A, B, C … (qayta tegilsa harf joyi aylanadi)", CircleDot],
+      figure("axis", "Son o‘qi", "M2 14H22M18 10L22 14L18 18M8 11v6M14 14a2.5 2.5 0 1 0 .1 0M6 7h4M8 5v4"),
+      figure("sector", "Sektor", "M12 21L3 8A11 11 0 0 1 21 8Z"),
+      figure("arc", "Yoy", "M3 16A11 11 0 0 1 21 16M12 21h.1"),
+      figure("ngon", "Muntazam ko‘pburchak", "M12 3L20 7.5V16.5L12 21L4 16.5V7.5Z"),
+      figure("chart", "Diagramma (statistika)", "M3 3V21H21M7 21V12H10V21M13 21V7H16V21"),
+      figure("unit", "Birlik aylana (trigonometriya)", "M12 5a7 7 0 1 0 .1 0M2 12H22M12 2V22M12 12L18 8V12"),
     ],
   ],
   [

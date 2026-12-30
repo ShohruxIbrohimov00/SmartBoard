@@ -233,6 +233,28 @@ function graphTurns(f, xs, ys) {
   return found;
 }
 
+// Simpson's rule. Two finenesses that disagree mean a pole inside: no number then.
+function integrate(f, a, b) {
+  const sum = (n) => {
+    const h = (b - a) / n;
+    let s = f(a) + f(b);
+    for (let i = 1; i < n; i++) s += (i % 2 ? 4 : 2) * f(a + i * h);
+    return (s * h) / 3;
+  };
+  const rough = sum(1000),
+    fine = sum(2000);
+  return Number.isFinite(fine) && Math.abs(fine - rough) <= 1e-3 * (1 + Math.abs(fine)) ? fine : null;
+}
+// Where an area is most likely wanted: between the first two places the curves meet.
+function areaLimits(g) {
+  const read = (g.f || []).filter((s) => String(s).trim()).map((s) => formula(String(s))).filter((c) => !c.error);
+  if (!read.length) return [0, 2];
+  const [one, two] = read,
+    gap = (x) => one.fn(x, g.p) - (two ? two.fn(x, g.p) : 0),
+    xs = Array.from({ length: 401 }, (_, i) => -10 + i * 0.05),
+    found = graphRoots(gap, xs, xs.map(gap)).map((x) => Math.round(x * 100) / 100);
+  return found.length > 1 ? [found[0], found[1]] : [0, 2];
+}
 // The plot is drawn W = 800 wide and then scaled into its window, like a picture.
 const GRAPH_W = 800,
   GRAPH_BADGE = 72; // A folded graph, in page units.
@@ -305,7 +327,8 @@ function drawPlot(g, h, target) {
   text(W - 14, limit(axisY - 16, 22, h - 8), "x");
   text(limit(axisX + 22, 14, W - 14), 24, "y");
 
-  const curves = [];
+  const curves = [],
+    signs = g.op || [];
   f.slice(0, GRAPH_COLORS.length).forEach((source, i) => {
     const c = formula(String(source));
     if (!String(source).trim() || c.error) return;
@@ -329,8 +352,24 @@ function drawPlot(g, h, target) {
       d += (last === null || jump || off ? "M" : "L") + sx + " " + limit(sy, -h, 2 * h).toFixed(1);
       last = sy;
     }
+    const sign = signs[i] || "=",
+      strict = sign === ">" || sign === "<";
+    if (sign !== "=") {
+      // The half-plane of an inequality, run by run where the function exists.
+      const edge = sign === ">" || sign === "≥" ? -10 : h + 10;
+      let fill = "",
+        run = [];
+      const close = () => {
+        if (run.length > 1) fill += `M${run[0][0]} ${edge}` + run.map(([a, b]) => `L${a} ${b.toFixed(1)}`).join("") + `L${run.at(-1)[0]} ${edge}Z`;
+        run = [];
+      };
+      ys.forEach((y, sx) => (Number.isFinite(y) ? run.push([sx, limit(Y(y), -10, h + 10)]) : close()));
+      close();
+      add("path", { d: fill, fill: GRAPH_COLORS[i], "fill-opacity": 0.16, stroke: "none" });
+    }
     add("path", {
       d,
+      "stroke-dasharray": strict ? "14 10" : "none",
       stroke: GRAPH_COLORS[i],
       "stroke-width": 4,
       "stroke-linejoin": "round",
@@ -339,6 +378,29 @@ function drawPlot(g, h, target) {
     });
     curves.push({ fn, xs, ys, color: GRAPH_COLORS[i] });
   });
+
+  if (g.area && curves.length) {
+    // Between the first two curves, or between the only one and the x axis.
+    const [a, b] = [...g.area].sort((m, n) => m - n),
+      top = curves[0].fn,
+      bottom = curves[1]?.fn || (() => 0);
+    let fill = "",
+      back = "";
+    for (let i = 0; i <= 200; i++) {
+      const x = a + ((b - a) * i) / 200,
+        u = top(x),
+        v = bottom(x);
+      if (!Number.isFinite(u) || !Number.isFinite(v)) continue;
+      fill += `${fill ? "L" : "M"}${X(x).toFixed(1)} ${limit(Y(u), -10, h + 10).toFixed(1)}`;
+      back = `L${X(x).toFixed(1)} ${limit(Y(v), -10, h + 10).toFixed(1)}` + back;
+    }
+    if (fill) add("path", { d: fill + back + "Z", fill: "#f59e0b", "fill-opacity": 0.32, stroke: "#d97706", "stroke-width": 2 });
+    const gap = (x) => top(x) - bottom(x),
+      signed = integrate(gap, a, b),
+      area = integrate((x) => Math.abs(gap(x)), a, b),
+      shown = area === null ? "aniqlanmagan" : "S = " + graphNumber(area) + (!curves[1] && (Math.abs(area - signed) > 0.005) ? "    ∫ = " + graphNumber(signed) : "");
+    text(W - 14, h - 14 - (g.table ? 40 * (curves.length + 1) : 0), `x ∈ [${graphNumber(a)}; ${graphNumber(b)}]    ${shown}`, { "text-anchor": "end", "font-size": 26, fill: "#92400e" });
+  }
 
   if (pts) {
     const points = [];
@@ -374,6 +436,24 @@ function drawPlot(g, h, target) {
     }
   }
 
+  if (g.table && curves.length) {
+    const [start, by] = g.table,
+      rows = [null, ...curves],
+      top = h - 40 * rows.length - 8;
+    add("rect", { x: 8, y: top, width: 96 + 7 * 90, height: 40 * rows.length, fill: "white", stroke: "#64748b", "stroke-width": 2 });
+    add("path", { d: rows.map((_, i) => (i ? `M8 ${top + 40 * i}h${96 + 630}` : "")).join("") + Array.from({ length: 7 }, (_, i) => `M${104 + 90 * i} ${top}v${40 * rows.length}`).join(""), stroke: "#cbd5e1", "stroke-width": 1.5, fill: "none" });
+    rows.forEach((c, r) => {
+      const y = top + 40 * r + 28,
+        color = c ? c.color : "#1f2937";
+      text(56, y, c ? (curves.length > 1 ? "y" + "₁₂₃₄"[r - 1] : "y") : "x", { fill: color, "font-size": 22, "font-weight": 700 });
+      for (let i = 0; i < 7; i++) {
+        const x = start + i * by,
+          v = c ? c.fn(x) : x;
+        text(149 + 90 * i, y, Number.isFinite(v) ? graphNumber(v) : "—", { fill: color, "font-size": 21 });
+      }
+    });
+  }
+
   // The formulas in the corner, so that students read what they see.
   let row = 0;
   f.slice(0, GRAPH_COLORS.length).forEach((source, i) => {
@@ -391,7 +471,7 @@ function drawPlot(g, h, target) {
       .replace(/\^3/g, "³")
       .replace(/\*/g, "·")
       .replace(/-/g, "−");
-    text(14, 32 + row++ * 34, "y = " + shown + (values ? "    (" + values + ")" : ""), {
+    text(14, 32 + row++ * 34, "y " + ((g.op || [])[i] || "=") + " " + shown + (values ? "    (" + values + ")" : ""), {
       "text-anchor": "start",
       "font-size": 25,
       fill: GRAPH_COLORS[i],

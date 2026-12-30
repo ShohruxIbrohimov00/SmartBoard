@@ -71,7 +71,7 @@ type State = {
   paper: string;
   paperTone: string;
   paperFixed: boolean;
-  graph: { f: string[]; p: Record<string, number>; v: number[]; pts: boolean; min?: boolean; size?: number[] } | null;
+  graph: { f: string[]; p: Record<string, number>; v: number[]; pts: boolean; min?: boolean; size?: number[]; op?: string[]; area?: number[] | null; table?: number[] | null } | null;
   graphPan: boolean;
   dash: number;
   ends: number;
@@ -274,3 +274,4 @@ declare function unshareBook(): void;
 // Students' notebook (web/reader.js)
 declare function goToPage(n: number): void;
 declare function fillSolution(root: HTMLElement, note: { id: string }): () => void;
+declare function areaLimits(g: unknown): number[];

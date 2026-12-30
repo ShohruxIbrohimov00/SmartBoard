@@ -17,6 +17,12 @@ const toast = ui.toast;
 let tool = "pen",
   color = "#182c50";
 const toolHints = {
+  sector: "Sektor: markazdan torting, keyin uchlarini suring",
+  arc: "Yoy: markazdan torting, keyin uchlarini suring",
+  ngon: "Muntazam ko‘pburchak: markazdan torting. Ichiga teging: tomonlar soni",
+  chart: "Diagramma: joyini torting va sonlarni yozing. Ichiga teging: o‘zgartirish",
+  axis: "Son o‘qi: torting. Keyin o‘qqa teging — nuqta, ustiga — ishora, ostiga — son yoki shtrix",
+  unit: "Birlik aylana: markazdan torting, keyin nuqtani suring",
   angle: "Burchak: ichiga, uchiga yaqin teging",
   mid: "O‘rta chiziq: uchburchak burchagi ichiga, uchiga yaqin teging",
   in: "Ichki chizilgan aylana: uchburchak ichiga teging",
@@ -529,9 +535,36 @@ if (!pupil) {
           if (e.type === "pointerup") finishLoop(s.p);
           return;
         }
+        const dropped = () => {
+          send({ t: "cancelInk" });
+          refreshButtons();
+        };
+        if (s.k === "axis") {
+          // A tap works on the line that is there, a drag draws a new one.
+          if (s.p.length < 4 || Math.abs(s.p.at(-2) - s.p[0]) < 60) {
+            if (e.type === "pointerup") axisTap(...s.p.slice(-2));
+            return dropped();
+          }
+          s = asDrawn(s);
+        }
+        if (s.k === "unit" || s.k === "sector" || s.k === "arc") s = asDrawn(s);
+        if (s.k === "ngon" || s.k === "chart") {
+          // A tap changes the one that is there, a drag makes a new one.
+          const long = s.p.length < 4 ? 0 : Math.hypot(s.p.at(-2) - s.p[0], s.p.at(-1) - s.p[1]);
+          if (long < 40) {
+            if (e.type === "pointerup") (s.k === "ngon" ? ngonTap : chartTap)(...s.p.slice(-2));
+            return dropped();
+          }
+          s = asDrawn(s);
+          if (s.k === "chart") {
+            if (s.p[2] - s.p[0] < 160 || s.p[3] - s.p[1] < 140) s.p = [s.p[0], s.p[1], s.p[0] + 420, s.p[1] + 280];
+            if (e.type === "pointerup") addChart(s);
+            return dropped();
+          }
+        }
         if (s.k === "compass" || FIGURES.includes(s.k)) {
           // A tap is neither a circle nor a figure.
-          if (s.p.length < 4 || Math.hypot(s.p.at(-2) - s.p[0], s.p.at(-1) - s.p[1]) < px(8)) return refreshButtons();
+          if (s.p.length < 4 || Math.hypot(s.p.at(-2) - s.p[0], s.p.at(-1) - s.p[1]) < px(8)) return dropped();
           s = asDrawn(s);
         }
         if (s.k === "point") {

@@ -84,6 +84,11 @@ function shape(s, target) {
   if (s.k === "point") return pointShape(s, target);
   if (s.k === "angle") return angleShape(s, target);
   if (s.k === "tick") return tickShape(s, target);
+  if (s.k === "axis") return numberLine(s, target);
+  if (s.k === "unit") return unitCircle(s, target);
+  if (s.k === "sector" || s.k === "arc") return sectorShape(s, target);
+  if (s.k === "ngon") return ngonShape(s, target);
+  if (s.k === "chart") return chartShape(s, target);
   if (s.k === "measure") return measureShape(s, target);
   if (s.k === "len") return lengthShape(s, target);
   if (SIGNS[s.k]) {
@@ -501,6 +506,275 @@ function sumLine(s) {
 }
 // Signs written by hand and drawn neatly, each as a line through points.
 const SIGNS = { root: (s) => rootLine(s), integral: (s) => integralLine(s), brace: (s) => braceLine(s), sum: (s) => sumLine(s), paren: (s) => parenLine(s), bracket: (s) => bracketLine(s) };
+
+// ---- A number line: p = [left, y, right, y]. dots are [place 0..1, open, label];
+// between and beyond them lie intervals, each with a sign (1, -1, 0) and maybe shading.
+function axisParts(s) {
+  const [x, y, u] = s.p,
+    dots = (s.dots || []).map(([t, open, label]) => ({ t, x: x + (u - x) * t, open, label })),
+    edges = [x, ...dots.map((d) => d.x), u - 24];
+  return { x, y, u, dots, spans: edges.slice(1).map((b, i) => [edges[i], b]) };
+}
+function textAt(x, y, text, size, fill) {
+  const node = svgNode("text", { x, y, "text-anchor": "middle", "font-size": size, "font-family": TEXT_FONT, fill, stroke: "white", "stroke-width": size * 0.2, "paint-order": "stroke" });
+  node.textContent = text;
+  return node;
+}
+function numberLine(s, target) {
+  const { x, y, u, dots, spans } = axisParts(s),
+    group = svgNode("g", {}),
+    w = s.w,
+    r = Math.max(7, w * 1.8),
+    path = (d, more) => group.append(svgNode("path", { d, fill: "none", stroke: s.c, "stroke-width": w, "stroke-linecap": "round", "stroke-linejoin": "round", ...more }));
+  target.append(group);
+  // The line stops at an empty dot, which stays clear on a sheet of any colour.
+  let from = x,
+    line = "";
+  for (const d of dots) {
+    if (!d.open) continue;
+    line += `M${from} ${y}H${Math.max(from, d.x - r)}`;
+    from = d.x + r;
+  }
+  path(line + `M${from} ${y}H${u}M${u - 16} ${y - 9}L${u} ${y}L${u - 16} ${y + 9}`);
+  spans.forEach(([a, b], i) => {
+    if (s.fill?.[i]) {
+      let hatch = "";
+      for (let at = a + 12; at < b - 4; at += 16) hatch += `M${at - 6} ${y + 18}L${at + 6} ${y + 5}`;
+      path(hatch, { "stroke-width": w * 0.7 });
+    }
+    const sign = s.signs?.[i];
+    if (sign) group.append(textAt((a + b) / 2, y - 24, sign > 0 ? "+" : "−", 40, sign > 0 ? "#059675" : "#e44249"));
+  });
+  for (const d of dots) {
+    group.append(svgNode("circle", { cx: d.x, cy: y, r, stroke: s.c, "stroke-width": w, fill: d.open ? "none" : s.c }));
+    if (d.label) group.append(textAt(d.x, y + 50, d.label, 30, s.c));
+  }
+  return group;
+}
+
+// ---- The unit circle: p is the square round it, deg the angle of the moving point.
+const rootValues = { 0: "0", 30: "1/2", 45: "√2/2", 60: "√3/2", 90: "1" };
+function trigText(value, deg) {
+  const acute = Math.min(deg % 180, 180 - (deg % 180)),
+    known = rootValues[value === "sin" ? acute : 90 - acute],
+    n = value === "sin" ? Math.sin((deg * Math.PI) / 180) : Math.cos((deg * Math.PI) / 180),
+    minus = n < -1e-9 ? "−" : "";
+  return known !== undefined ? minus + known : n.toFixed(2).replace("-", "−").replace(".", ",");
+}
+function radians(deg) {
+  if (deg % 15) return "";
+  let a = deg,
+    b = 180;
+  while (b) [a, b] = [b, a % b];
+  const top = deg / (a || 180),
+    under = 180 / (a || 180);
+  return deg ? (top === 1 ? "π" : top + "π") + (under === 1 ? "" : "/" + under) : "0";
+}
+function unitParts(s) {
+  const [x, y, u, v] = s.p,
+    cx = (x + u) / 2,
+    cy = (y + v) / 2,
+    r = Math.abs(u - x) / 2,
+    a = ((s.deg ?? 30) * Math.PI) / 180;
+  return { cx, cy, r, a, deg: s.deg ?? 30, px: cx + r * Math.cos(a), py: cy - r * Math.sin(a) };
+}
+function unitCircle(s, target) {
+  const { cx, cy, r, a, deg, px: x, py: y } = unitParts(s),
+    group = svgNode("g", {}),
+    w = s.w,
+    size = Math.max(22, r * 0.13),
+    path = (d, stroke, width, more) => group.append(svgNode("path", { d, fill: "none", stroke, "stroke-width": width, "stroke-linecap": "round", ...more })),
+    far = r * 1.22,
+    head = w * 3;
+  target.append(group);
+  path(`M${cx - far} ${cy}H${cx + far}m${-head} ${-head * 0.6}L${cx + far} ${cy}l${-head} ${head * 0.6}M${cx} ${cy + far}V${cy - far}m${-head * 0.6} ${head}L${cx} ${cy - far}l${head * 0.6} ${head}`, s.c, w * 0.6);
+  group.append(svgNode("circle", { cx, cy, r, fill: "none", stroke: s.c, "stroke-width": w }));
+  // The angle from the positive axis, then the radius, the cosine and the sine.
+  const k = r * 0.22;
+  if (deg) path(`M${cx + k} ${cy}A${k} ${k} 0 ${deg > 180 ? 1 : 0} 0 ${cx + k * Math.cos(a)} ${cy - k * Math.sin(a)}`, "#f59e0b", w);
+  path(`M${cx} ${cy}L${x} ${y}`, s.c, w);
+  path(`M${x} ${y}H${cx}`, s.c, w * 0.5, { "stroke-dasharray": `${w * 2} ${w * 2}` });
+  path(`M${cx} ${cy}H${x}`, "#235bf5", w * 1.8);
+  path(`M${x} ${cy}V${y}`, "#e44249", w * 1.8);
+  group.append(svgNode("circle", { cx: x, cy: y, r: w * 2, fill: "#f59e0b" }));
+  for (const [tx, ty, t] of [[cx + far, cy + size, "x"], [cx - size * 0.8, cy - far + size * 0.4, "y"], [cx + r + size * 0.6, cy + size, "1"], [cx - size * 0.5, cy + size, "0"]])
+    group.append(textAt(tx, ty, t, size * 0.8, s.c));
+  const value = (what) => trigText(what, deg);
+  [[`α = ${deg}°` + (radians(deg) ? " = " + radians(deg) : ""), s.c], ["sin α = " + value("sin"), "#e44249"], ["cos α = " + value("cos"), "#235bf5"]].forEach(([t, fill], i) => {
+    const node = textAt(cx + far + size * 0.8, cy - r + i * size * 1.5, t, size, fill);
+    node.setAttribute("text-anchor", "start");
+    group.append(node);
+  });
+  return group;
+}
+// ---- Sector and arc: p is the square round the circle; from and sweep in degrees.
+function sectorParts(s) {
+  const [x, y, u] = s.p,
+    r = Math.abs(u - x) / 2,
+    cx = x + r,
+    cy = y + r,
+    from = s.from ?? 0,
+    sweep = s.sweep ?? 90,
+    at = (deg, far = r) => [cx + far * Math.cos((deg * Math.PI) / 180), cy - far * Math.sin((deg * Math.PI) / 180)];
+  return { cx, cy, r, from, sweep, at, ends: [at(from), at(from + sweep)] };
+}
+function sectorShape(s, target) {
+  const { cx, cy, r, from, sweep, at, ends } = sectorParts(s),
+    group = svgNode("g", {}),
+    w = s.w,
+    round = (a) => a.map((n) => Math.round(n * 100) / 100).join(" "),
+    curve = sweep >= 360
+      ? `M${round(at(from))}A${r} ${r} 0 1 0 ${round(at(from + 180))}A${r} ${r} 0 1 0 ${round(at(from))}`
+      : `M${round(ends[0])}A${r} ${r} 0 ${sweep > 180 ? 1 : 0} 0 ${round(ends[1])}`,
+    sector = s.k === "sector",
+    size = Math.max(22, Math.min(34, r * 0.18));
+  target.append(group);
+  group.append(svgNode("path", { d: sector && sweep < 360 ? curve + `L${round([cx, cy])}Z` : curve, fill: sector ? s.c : "none", "fill-opacity": 0.12, stroke: s.c, "stroke-width": w, "stroke-linejoin": "round", "stroke-linecap": "round" }));
+  group.append(svgNode("circle", { cx, cy, r: w * 1.3, fill: s.c }));
+  if (sweep < 360) {
+    const k = Math.min(r * 0.24, 44),
+      mid = from + sweep / 2;
+    // An arc alone shows the radii it is seen from as dashes.
+    if (!sector) group.append(svgNode("path", { d: `M${round(ends[0])}L${round([cx, cy])}L${round(ends[1])}`, fill: "none", stroke: s.c, "stroke-width": w * 0.5, "stroke-dasharray": `${w * 2} ${w * 2}` }));
+    group.append(svgNode("path", { d: `M${round(at(from, k))}A${k} ${k} 0 ${sweep > 180 ? 1 : 0} 0 ${round(at(from + sweep, k))}`, fill: "none", stroke: "#f59e0b", "stroke-width": w * 0.75 }));
+    group.append(textAt(...at(mid, k + size * 1.1).map((n, i) => n + (i ? size * 0.35 : 0)), sweep + "°", size, s.c));
+  }
+  return group;
+}
+
+// ---- A regular polygon: p is the square round its circle, n its sides.
+function ngonPoints(s) {
+  const [x, y, u] = s.p,
+    r = Math.abs(u - x) / 2,
+    n = s.n || 6,
+    // It stands on a side.
+    start = -Math.PI / 2 + Math.PI / n;
+  return Array.from({ length: n }, (_, i) => {
+    const a = start - (i * 2 * Math.PI) / n;
+    return [Math.round((x + r + r * Math.cos(a)) * 100) / 100, Math.round((y + r - r * Math.sin(a)) * 100) / 100];
+  });
+}
+function ngonShape(s, target) {
+  const pts = ngonPoints(s),
+    n = pts.length,
+    group = svgNode("g", {}),
+    w = s.w,
+    [x, y, u] = s.p,
+    r = Math.abs(u - x) / 2,
+    size = Math.max(20, Math.min(32, r * 0.17));
+  target.append(group);
+  let ticks = "";
+  pts.forEach(([ax, ay], i) => {
+    const [bx, by] = pts[(i + 1) % n],
+      long = Math.hypot(bx - ax, by - ay) || 1,
+      mx = (ax + bx) / 2,
+      my = (ay + by) / 2,
+      nx = ((by - ay) / long) * w * 2.2,
+      ny = ((ax - bx) / long) * w * 2.2;
+    ticks += `M${mx - nx} ${my - ny}L${mx + nx} ${my + ny}`;
+  });
+  group.append(
+    svgNode("path", { d: "M" + pts.map((p) => p.join(" ")).join("L") + "Z", fill: "none", stroke: s.c, "stroke-width": w, "stroke-linejoin": "round" }),
+    svgNode("path", { d: ticks, fill: "none", stroke: s.c, "stroke-width": w * 0.75 }),
+    svgNode("circle", { cx: x + r, cy: y + r, r: w * 1.3, fill: s.c }),
+  );
+  const angle = Math.round((180 * (n - 2) * 10) / n) / 10;
+  group.append(textAt(x + r, y + r - size * 0.7, `n = ${n}`, size, s.c), textAt(x + r, y + r + size * 1.4, String(angle).replace(".", ",") + "°", size, s.c));
+  return group;
+}
+
+// ---- A chart of data typed by the teacher: p its box, data [[name, value]], pie or bars.
+const CHART_COLORS = ["#235bf5", "#e44249", "#059675", "#f59e0b", "#7c3aed", "#0891b2", "#db2777", "#65a30d"];
+function chartData(text) {
+  // "A=5; B=8", "Ali 5, Vali 7" or bare numbers "5 8 3".
+  let parts = String(text).split(/;|\n|,\s+/).map((t) => t.trim()).filter(Boolean);
+  if (parts.length === 1 && /^[-−\d.,\s]+$/.test(parts[0])) parts = parts[0].split(/\s+|,/).filter(Boolean);
+  const out = [];
+  for (const part of parts) {
+    const m = part.match(/^(.*?)[\s=:]*([-−]?\d+(?:[.,]\d+)?)$/);
+    if (!m) return null;
+    out.push([m[1].trim().slice(0, 8) || String(out.length + 1), Number(m[2].replace("−", "-").replace(",", "."))]);
+  }
+  return out.length && out.length <= 12 ? out : null;
+}
+function chartStats(data) {
+  const v = data.map((d) => d[1]).sort((a, b) => a - b),
+    half = v.length >> 1;
+  return { mean: v.reduce((a, b) => a + b, 0) / v.length, median: v.length % 2 ? v[half] : (v[half - 1] + v[half]) / 2 };
+}
+const chartNumber = (n) => String(Math.round(n * 100) / 100).replace("-", "−").replace(".", ",");
+function chartShape(s, target) {
+  // While its place is being dragged there is nothing to show but the place.
+  if (!s.data?.length) {
+    const [a, b, c = a, d = b] = s.p,
+      box = svgNode("rect", { x: Math.min(a, c), y: Math.min(b, d), width: Math.abs(c - a), height: Math.abs(d - b), fill: "none", stroke: s.c, "stroke-width": 2, "stroke-dasharray": "10 8" });
+    target.append(box);
+    return box;
+  }
+  const [x, y, u, v] = s.p,
+    data = s.data,
+    wide = u - x,
+    tall = v - y,
+    group = svgNode("g", {}),
+    size = Math.max(18, Math.min(30, wide / 22));
+  target.append(group);
+  const path = (d, more) => group.append(svgNode("path", { d, stroke: s.c, "stroke-width": s.w, "stroke-linejoin": "round", fill: "none", ...more }));
+  if (s.pie) {
+    const total = data.reduce((a, d) => a + Math.max(0, d[1]), 0) || 1,
+      r = Math.min(tall / 2, wide * 0.32) - 4,
+      cx = x + r + 4,
+      cy = y + tall / 2;
+    let turned = 0;
+    data.forEach(([name, value], i) => {
+      const share = Math.max(0, value) / total,
+        at = (t, far) => `${(cx + far * Math.sin(t * 2 * Math.PI)).toFixed(2)} ${(cy - far * Math.cos(t * 2 * Math.PI)).toFixed(2)}`,
+        color = CHART_COLORS[i % CHART_COLORS.length];
+      if (share > 0.999) group.append(svgNode("circle", { cx, cy, r, fill: color }));
+      else if (share > 0) path(`M${cx} ${cy}L${at(turned, r)}A${r} ${r} 0 ${share > 0.5 ? 1 : 0} 1 ${at(turned + share, r)}Z`, { fill: color, stroke: "white", "stroke-width": 2 });
+      turned += share;
+      const row = y + size * 1.2 + i * size * 1.5,
+        label = textAt(cx + r + size * 1.8, row, `${name}: ${chartNumber(value)} (${chartNumber(Math.round(share * 1000) / 10)}%)`, size, s.c);
+      label.setAttribute("text-anchor", "start");
+      group.append(svgNode("rect", { x: cx + r + size * 0.6, y: row - size * 0.75, width: size * 0.8, height: size * 0.8, fill: color }), label);
+    });
+    return group;
+  }
+  const high = Math.max(0, ...data.map((d) => d[1])),
+    low = Math.min(0, ...data.map((d) => d[1])),
+    top = y + size * 1.4,
+    foot = v - size * 3,
+    Y = (n) => foot - ((n - low) / (high - low || 1)) * (foot - top),
+    step = wide / data.length;
+  // The mean lies under the numbers, so it never crosses one out.
+  const { mean, median } = chartStats(data);
+  const meanLine = () => path(`M${x} ${Y(mean)}H${u}`, { "stroke-width": s.w * 0.5, "stroke-dasharray": "10 8" });
+  data.forEach(([name, value], i) => {
+    const a = x + step * i + step * 0.18,
+      b = a + step * 0.64,
+      zero = Y(0),
+      at = Y(value);
+    path(`M${a} ${zero}V${at}H${b}V${zero}Z`, { fill: CHART_COLORS[i % CHART_COLORS.length], stroke: "none" });
+    group.append(textAt((a + b) / 2, value < 0 ? at + size : at - size * 0.35, chartNumber(value), size, s.c));
+    group.append(textAt((a + b) / 2, Math.max(zero, foot) + size * 1.2, name, size, s.c));
+  });
+  path(`M${x} ${Y(0)}H${u}M${x} ${top - size}V${foot}`);
+  if (data.length > 1) {
+    meanLine();
+    for (const n of group.querySelectorAll("text")) group.append(n);
+    group.append(textAt(x + wide / 2, v - size * 0.2, `o‘rtacha = ${chartNumber(mean)}    mediana = ${chartNumber(median)}`, size, s.c));
+  }
+  return group;
+}
+
+// The room a number line or a unit circle takes, for pictures of them.
+function figureBox(s) {
+  if (s.k === "chart") return [s.p[0] - 10, s.p[1] - 20, s.p[2] + (s.pie ? 160 : 10), s.p[3] + (s.pie ? 160 : 14)];
+  if (s.k === "sector" || s.k === "arc" || s.k === "ngon") return [s.p[0] - 20, s.p[1] - 20, s.p[2] + 20, s.p[3] + 20];
+  if (s.k === "axis") return [s.p[0] - 20, s.p[1] - 70, s.p[2] + 20, s.p[1] + 70];
+  const { cx, cy, r } = unitParts(s),
+    size = Math.max(22, r * 0.13);
+  return [cx - r * 1.35, cy - r * 1.35, cx + r * 1.22 + size * 12, cy + r * 1.35];
+}
 
 // The length of a side, in squares of the paper, or an unknown.
 function lengthMark(s) {

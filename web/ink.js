@@ -52,6 +52,34 @@ const FIGURES = ["rect", "iso", "eq", "right", "square", "pgram", "rhombus", "tr
 // What a drag with a drawing tool will leave on the page.
 function asDrawn(s) {
   if (s.k === "compass") return compassCircle(s);
+  // A number line lies level; a unit circle is drawn from its centre out.
+  if (s.k === "axis" && s.p.length >= 2) {
+    const [x, y] = s.p,
+      u = s.p.at(-2);
+    return { ...s, p: [Math.min(x, u), y, Math.max(x, u), y].map(round2) };
+  }
+  if (["sector", "arc", "ngon"].includes(s.k) && s.p.length >= 2) {
+    const [x, y] = s.p,
+      far = Math.hypot(s.p.at(-2) - x, s.p.at(-1) - y),
+      r = far < px(12) ? 140 : Math.max(60, far),
+      p = [x - r, y - r, x + r, y + r].map(round2);
+    if (s.k === "ngon") return { ...s, n: 6, p };
+    // The drag points at the first radius; the sector opens a quarter turn from it.
+    const from = far < px(12) ? 0 : angleAt({ k: "unit", p }, s.p.at(-2), s.p.at(-1));
+    return { ...s, from, sweep: 90, p };
+  }
+  if (s.k === "chart" && s.p.length >= 2) {
+    const [x, y] = s.p,
+      u = s.p.at(-2),
+      v = s.p.at(-1);
+    return { ...s, p: [Math.min(x, u), Math.min(y, v), Math.max(x, u), Math.max(y, v)].map(round2) };
+  }
+  if (s.k === "unit" && s.p.length >= 2) {
+    const [x, y] = s.p,
+      far = Math.hypot(s.p.at(-2) - x, s.p.at(-1) - y),
+      r = far < px(12) ? 160 : Math.max(70, far);
+    return { ...s, deg: 30, p: [x - r, y - r, x + r, y + r].map(round2) };
+  }
   if (!FIGURES.includes(s.k) || s.p.length < 2) return s;
   const corners = Planimetry.template(s.k, s.p[0], s.p[1], s.p.at(-2), s.p.at(-1));
   // A free quadrilateral has no nature to keep.
@@ -447,6 +475,12 @@ function handles() {
     if (!out.some((h) => close(h.at, at))) out.push({ at, end: ends.some((c) => close(c, at)) });
   // A circle drawn for a triangle has the size that the triangle gives it.
   for (const s of ink) if (s.k === "circle" && !s.r) out.push({ at: radiusHandle(s), circle: s, end: true });
+  for (const s of ink)
+    if (s.k === "axis") out.push({ at: [s.p[2], s.p[1]], sign: s, end: true });
+    else if (s.k === "sector" || s.k === "arc") sectorParts(s).ends.forEach((at, end) => out.push({ at, turn: s, which: end, end: true }));
+    else if (s.k === "ngon") out.push({ at: ngonPoints(s)[0], sign: s, end: true });
+    else if (s.k === "chart") out.push({ at: [s.p[2], s.p[3]], sign: s, end: true });
+    else if (s.k === "unit") out.push({ at: [unitParts(s).px, unitParts(s).py], unit: s, end: true });
   // The roof of a root is pulled by its end, an integral and the brackets by their feet.
   for (const s of ink)
     if (s.k === "root") out.push({ at: [s.p[2], s.p[1]], sign: s, end: true });
@@ -546,6 +580,162 @@ function settle(x, y, dragged) {
   }
   return [round2(x), round2(y)];
 }
+// ---- Number line and unit circle
+// A change of one stroke that the students see at once.
+function changeStroke(i, patch) {
+  const before = snapshot(),
+    s = page().ink[i];
+  remember();
+  replaceStroke(i, [{ ...s, ...patch, id: strokeID() }]);
+  commitEdit(before);
+}
+// What a tap on a number line does depends on where it lands: on the line a point (full,
+// empty, gone), above it the sign of the interval, below a point its number, else shading.
+async function axisTap(x, y) {
+  const ink = page().ink,
+    i = ink.findLastIndex((s) => s.k === "axis" && x > s.p[0] - px(10) && x < s.p[2] + px(10) && y > s.p[1] - 80 && y < s.p[1] + 70);
+  if (i < 0) return toast("Son o‘qini chizish uchun torting");
+  const s = ink[i],
+    { dots, spans, y: line } = axisParts(s),
+    signs = spans.map((_, k) => s.signs?.[k] || 0),
+    fill = spans.map((_, k) => s.fill?.[k] || 0),
+    list = (s.dots || []).map((d) => [...d]),
+    near = dots.findIndex((d) => Math.abs(d.x - x) < Math.max(px(16), 16)),
+    span = Math.max(0, spans.findIndex(([a, b], k) => x < b || k === spans.length - 1));
+  if (Math.abs(y - line) < 16) {
+    if (near < 0) {
+      if (list.length >= 12) return toast("O‘qda nuqtalar yetarli");
+      // The interval splits in two that are alike.
+      list.splice(span, 0, [Math.round(((x - s.p[0]) / (s.p[2] - s.p[0])) * 1000) / 1000, 0, ""]);
+      signs.splice(span, 0, signs[span]);
+      fill.splice(span, 0, fill[span]);
+    } else if (!list[near][1]) list[near][1] = 1;
+    else {
+      list.splice(near, 1);
+      signs.splice(near, 1);
+      fill.splice(near, 1);
+    }
+  } else if (y < line) signs[span] = signs[span] === 1 ? -1 : signs[span] === -1 ? 0 : 1;
+  else if (near >= 0) {
+    const text = await ui.ask({ title: "Nuqtadagi son", field: list[near][2], yes: "Yozish" });
+    if (typeof text !== "string" || page().ink[i] !== s) return;
+    list[near][2] = text.trim().slice(0, 8);
+  } else fill[span] = fill[span] ? 0 : 1;
+  changeStroke(i, { dots: list, signs, fill });
+}
+// The angle towards a place, settling on the angles that are taught.
+function angleAt(s, x, y) {
+  const { cx, cy } = unitParts(s),
+    raw = ((Math.atan2(cy - y, x - cx) * 180) / Math.PI + 360) % 360,
+    taught = [0, 30, 45, 60, 90, 120, 135, 150, 180, 210, 225, 240, 270, 300, 315, 330, 360].find((d) => Math.abs(d - raw) < 4);
+  return Math.round(taught ?? raw) % 360;
+}
+// What turns under the hand on a figure: the point of a unit circle, an end of an arc.
+// Returns a function from the place of the hand to what changes, or null.
+function turnOf(s, at) {
+  if (s.k === "unit") {
+    const u = unitParts(s),
+      grab = tool === "unit" ? Math.hypot(at.x - u.cx, at.y - u.cy) < u.r * 1.25 : tool === "lasso" && Math.hypot(at.x - u.px, at.y - u.py) < px(20);
+    return grab ? (o, to) => ({ deg: angleAt(o, to.x, to.y) }) : null;
+  }
+  if (s.k !== "sector" && s.k !== "arc") return null;
+  if (tool !== s.k && tool !== "lasso") return null;
+  const end = sectorParts(s).ends.findIndex(([x, y]) => Math.hypot(at.x - x, at.y - y) < px(22));
+  if (end < 0) return null;
+  return (o, to) => {
+    const { from, sweep } = sectorParts(o),
+      deg = angleAt(o, to.x, to.y),
+      // The other end stays where it is.
+      kept = end ? from : (from + sweep) % 360,
+      next = ((end ? deg - kept : kept - deg) + 360) % 360 || 360;
+    return end ? { sweep: next } : { from: deg, sweep: next };
+  };
+}
+addEventListener(
+  "pointerdown",
+  (e) => {
+    if (pupil || teacherPreview || !["unit", "sector", "arc", "lasso"].includes(tool) || e.button !== 0 || !e.target.closest?.("#paper")) return;
+    const at = localPoint(e.clientX, e.clientY),
+      found = page().ink.findLastIndex((s) => turnOf(s, at));
+    if (found < 0) return;
+    const turn = turnOf(page().ink[found], at);
+    e.stopImmediatePropagation();
+    e.preventDefault();
+    unpick();
+    const before = snapshot(),
+      id = e.pointerId;
+    let sent = before,
+      last = 0;
+    remember();
+    const set = (m) => {
+      const s = page().ink[found],
+        patch = turn(s, localPoint(m.clientX, m.clientY));
+      if (Object.entries(patch).every(([k, v]) => s[k] === v)) return;
+      replaceStroke(found, [{ ...s, ...patch, id: strokeID() }]);
+      drawShapeHandles();
+      if (performance.now() - last < 90) return;
+      last = performance.now();
+      sendChanges(sent);
+      sent = snapshot();
+    };
+    const move = (m) => m.pointerId === id && set(m);
+    const end = (m) => {
+      if (m.pointerId !== id) return;
+      removeEventListener("pointermove", move, true);
+      removeEventListener("pointerup", end, true);
+      removeEventListener("pointercancel", end, true);
+      sendChanges(sent);
+      scheduleSave();
+      refreshButtons();
+    };
+    addEventListener("pointermove", move, true);
+    addEventListener("pointerup", end, true);
+    addEventListener("pointercancel", end, true);
+    set(e);
+  },
+  true,
+);
+
+// ---- Regular polygons and charts: a tap on one changes it.
+function ngonTap(x, y) {
+  const i = page().ink.findLastIndex((s) => s.k === "ngon" && Math.hypot(x - (s.p[0] + s.p[2]) / 2, y - (s.p[1] + s.p[3]) / 2) < (s.p[2] - s.p[0]) / 2);
+  if (i < 0) return toast("Muntazam ko‘pburchak: markazdan torting");
+  const n = page().ink[i].n || 6;
+  changeStroke(i, { n: n >= 12 ? 3 : n + 1 });
+}
+const chartText = (data) => data.map(([name, value]) => `${name}=${String(value).replace(".", ",")}`).join("; ");
+async function askChart(old) {
+  const text = await ui.ask({ title: "Ma’lumotlar (masalan: A=5; B=8; C=3)", field: old ? chartText(old) : "", yes: "Chizish" });
+  if (typeof text !== "string") return null;
+  const data = chartData(text);
+  if (!data) toast("Tushunmadim. Masalan: A=5; B=8; C=3 (ko‘pi bilan 12 ta)");
+  return data;
+}
+// A tap on a chart: its top right corner turns bars into a pie and back, elsewhere the data.
+async function chartTap(x, y) {
+  const i = page().ink.findLastIndex((s) => s.k === "chart" && x > s.p[0] && x < s.p[2] && y > s.p[1] && y < s.p[3]);
+  if (i < 0) return toast("Diagramma: joyini torting");
+  const s = page().ink[i];
+  if (x > s.p[2] - px(56) && y < s.p[1] + px(56)) return changeStroke(i, { pie: !s.pie });
+  const data = await askChart(s.data);
+  if (data && page().ink[i] === s) changeStroke(i, { data });
+}
+// A new chart asks for its data and is added when it has them.
+async function addChart(s) {
+  const at = page(),
+    data = await askChart();
+  if (!data || page() !== at) return;
+  const before = snapshot();
+  remember();
+  const stroke = { ...s, data, id: strokeID() };
+  page().ink.push(stroke);
+  shape(stroke, $("#strokes"));
+  sendChanges(before);
+  scheduleSave();
+  refreshButtons();
+  toast("O‘ng yuqori burchak: ustunli ⇄ doiraviy");
+}
+
 addEventListener(
   "pointerdown",
   (e) => {
@@ -607,8 +797,15 @@ addEventListener(
       if (sign >= 0) {
         const s = page().ink[sign],
           [x, y, u, v] = s.p,
+          far = Math.max(60, Math.hypot(to.x - (x + u) / 2, to.y - (y + v) / 2)),
           next =
-            s.k === "root"
+            s.k === "ngon"
+              ? [(x + u) / 2 - far, (y + v) / 2 - far, (x + u) / 2 + far, (y + v) / 2 + far]
+              : s.k === "chart"
+              ? [x, y, Math.max(x + 160, to.x), Math.max(y + 140, to.y)]
+              : s.k === "axis"
+              ? [x, y, limit(to.x, x + 120, 1600), v]
+              : s.k === "root"
               ? [x, y, limit(to.x, x + (v - y) * 0.9, 1600), v]
               : [x, y, u, limit(to.y, y + Math.abs(u - x) * 2, page().h || 900)];
         replaceStroke(sign, [{ ...s, id: strokeID(), p: next.map(round2) }]);
@@ -770,6 +967,22 @@ function outline(s) {
       return tickLines(s).flat();
     case "len":
       return [lengthMark(s).at];
+    case "axis":
+      return [[x, y], [u, y]];
+    case "ngon":
+      return [...ngonPoints(s), ngonPoints(s)[0]];
+    case "sector":
+    case "arc": {
+      const { cx, cy, from, sweep, at } = sectorParts(s),
+        curve = Array.from({ length: 33 }, (_, i) => at(from + (sweep * i) / 32));
+      return s.k === "sector" ? [[cx, cy], ...curve, [cx, cy]] : curve;
+    }
+    case "chart":
+      return [[x, y], [u, y], [u, v], [x, v], [x, y]];
+    case "unit": {
+      const { cx, cy, r } = unitParts(s);
+      return Array.from({ length: 65 }, (_, i) => [cx + r * Math.cos((i * Math.PI) / 32), cy + r * Math.sin((i * Math.PI) / 32)]);
+    }
     case "root":
     case "integral":
     case "brace":
@@ -927,7 +1140,7 @@ function eraseTo(x, y) {
     const s = ink[i];
     // Pictures and graphs are removed with the lasso, never by accident.
     if (["img", "graph", "ruler", "protractor"].includes(s.k) || !near(s, from, at, r)) continue;
-    const parts = toolPrefs.whole || ["text", "point", "angle", "tick", "len", "root", "integral", "brace", "sum", "paren", "bracket"].includes(s.k) || s.r
+    const parts = toolPrefs.whole || ["text", "point", "angle", "tick", "len", "root", "integral", "brace", "sum", "paren", "bracket", "axis", "unit", "sector", "arc", "ngon", "chart"].includes(s.k) || s.r
       ? covers(s, at) || touches(s, from, at, r)
         ? []
         : null
