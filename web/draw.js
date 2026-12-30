@@ -81,6 +81,11 @@ function shape(s, target) {
   if (s.k === "img") return pictureShape(s, target);
   if (s.k === "text") return textShape(s, target);
   if (s.k === "graph") return graphShape(s, target);
+  if (s.k === "point") return pointShape(s, target);
+  if (s.k === "angle") return angleShape(s, target);
+  if (s.k === "tick") return tickShape(s, target);
+  if (s.k === "ruler") return rulerShape(s, target);
+  if (s.k === "protractor") return protractorShape(s, target);
   const p = s.p,
     [x, y] = p,
     u = p.at(-2),
@@ -117,8 +122,161 @@ function shape(s, target) {
       attrs.d = "M" + p.join(" ") + (p.length === 2 ? "l.1 0" : "");
       if (s.k === "marker") attrs.opacity = 0.32;
   }
+  if (s.d) attrs["stroke-dasharray"] = dashes(s).join(" ");
   for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
   target.append(node);
+  return node;
+}
+const dashes = (s) => [s.w * 2, s.w * 2.8];
+// School geometry: a named point, and the mark of an angle.
+// The name stands up-right of its point; a tap on the point moves it round.
+function pointLabel(s) {
+  const side = s.side || 0,
+    left = side === 1 || side === 2;
+  return { x: s.p[0] + (left ? -1 : 1) * s.w * 1.8, y: s.p[1] + (side < 2 ? -s.w * 1.8 : s.w * 6), left };
+}
+function pointShape(s, target) {
+  const [x, y] = s.p,
+    node = svgNode("g", {}),
+    name = svgNode("text", {
+      x: pointLabel(s).x,
+      y: pointLabel(s).y,
+      "text-anchor": pointLabel(s).left ? "end" : "start",
+      fill: s.c,
+      "font-size": s.w * 6.5,
+      "font-family": TEXT_FONT,
+      "font-style": "italic",
+    });
+  name.textContent = s.text;
+  node.append(svgNode("circle", { cx: x, cy: y, r: s.w * 1.25, fill: s.c }), name);
+  target.append(node);
+  return node;
+}
+// p is the vertex and one point on each side.
+function angleMarks(s) {
+  const [x, y, ax, ay, bx, by] = s.p,
+    a = Math.atan2(ay - y, ax - x);
+  let turn = Math.atan2(by - y, bx - x) - a;
+  // Always the smaller of the two angles.
+  turn = Math.atan2(Math.sin(turn), Math.cos(turn));
+  const degrees = Math.round((Math.abs(turn) * 180) / Math.PI),
+    r = Math.min(s.w * 9, Math.hypot(ax - x, ay - y) * 0.5, Math.hypot(bx - x, by - y) * 0.5),
+    at = (angle, far) => [x + far * Math.cos(angle), y + far * Math.sin(angle)];
+  let line;
+  if (degrees === 90) {
+    const k = r * 0.7,
+      one = at(a, k),
+      two = at(a + turn, k);
+    line = [one, [one[0] + two[0] - x, one[1] + two[1] - y], two];
+  } else line = Array.from({ length: 25 }, (_, i) => at(a + (turn * i) / 24, r));
+  return { degrees, line, label: at(a + turn / 2, r + s.w * 5) };
+}
+function angleShape(s, target) {
+  const { degrees, line, label } = angleMarks(s),
+    node = svgNode("g", {});
+  node.append(
+    svgNode("path", {
+      d: "M" + line.map((q) => q.join(" ")).join("L"),
+      fill: "none",
+      stroke: s.c,
+      "stroke-width": s.w * 0.75,
+      "stroke-linejoin": "round",
+    }),
+  );
+  if (s.n && degrees !== 90) {
+    const text = svgNode("text", {
+      x: label[0],
+      y: label[1],
+      fill: s.c,
+      "font-size": s.w * 5.5,
+      "font-family": TEXT_FONT,
+      "text-anchor": "middle",
+      "dominant-baseline": "central",
+    });
+    text.textContent = degrees + "°";
+    node.append(text);
+  }
+  target.append(node);
+  return node;
+}
+// Marks of equal sides: one, two or three short strokes across the middle.
+function tickLines(s) {
+  const [ax, ay, bx, by] = s.p,
+    long = Math.hypot(bx - ax, by - ay) || 1,
+    ux = (bx - ax) / long,
+    uy = (by - ay) / long,
+    n = s.n || 1;
+  return Array.from({ length: n }, (_, i) => {
+    const shift = (i - (n - 1) / 2) * s.w * 2.2,
+      x = (ax + bx) / 2 + ux * shift,
+      y = (ay + by) / 2 + uy * shift,
+      h = s.w * 2.4;
+    return [[x + uy * h, y - ux * h], [x - uy * h, y + ux * h]];
+  });
+}
+function tickShape(s, target) {
+  const node = svgNode("path", {
+    d: tickLines(s).map(([a, b]) => "M" + a.join(" ") + "L" + b.join(" ")).join(""),
+    fill: "none",
+    stroke: s.c,
+    "stroke-width": s.w * 0.8,
+    "stroke-linecap": "round",
+  });
+  target.append(node);
+  return node;
+}
+
+// Instruments lie on the page like a real ruler. One cell of the squared paper is 40.
+const CELL = 40,
+  RULER_WIDE = 76;
+function instrument(s, target) {
+  const [x, y, u, v] = s.p,
+    node = svgNode("g", {
+      transform: `translate(${x} ${y}) rotate(${(Math.atan2(v - y, u - x) * 180) / Math.PI})`,
+    });
+  target.append(node);
+  return { node, long: Math.hypot(u - x, v - y) };
+}
+function mark(node, x, y, text, size = 17) {
+  const t = svgNode("text", { x, y, fill: "#334155", "font-size": size, "font-family": TEXT_FONT, "text-anchor": "middle" });
+  t.textContent = text;
+  node.append(t);
+}
+// The handle to turn it by and the cross to put it away.
+function grips(node, x, closeX, closeY) {
+  node.append(
+    svgNode("circle", { cx: x, cy: 0, r: 15, fill: "#f59e0b", stroke: "white", "stroke-width": 3 }),
+    svgNode("circle", { cx: closeX, cy: closeY, r: 13, fill: "#64748b" }),
+    svgNode("path", { d: `M${closeX - 5} ${closeY - 5}l10 10m0 -10l-10 10`, stroke: "white", "stroke-width": 2.5 }),
+  );
+}
+// p is the edge to draw along: from 0 to the far end.
+function rulerShape(s, target) {
+  const { node, long } = instrument(s, target);
+  node.append(svgNode("rect", { x: -14, y: 0, width: long + 28, height: RULER_WIDE, rx: 6, fill: "#fde68a", "fill-opacity": 0.55, stroke: "#b45309", "stroke-width": 1.5 }));
+  let d = "";
+  for (let i = 0; i * (CELL / 5) <= long; i++) d += `M${i * (CELL / 5)} 0v${i % 5 ? 9 : 18}`;
+  node.append(svgNode("path", { d, stroke: "#334155", "stroke-width": 1.2 }));
+  for (let i = 0; i * CELL <= long; i++) mark(node, i * CELL, 36, i);
+  mark(node, long / 2, RULER_WIDE - 14, "katak", 15);
+  grips(node, long, 16, RULER_WIDE - 18);
+  return node;
+}
+// p is the centre and the end of the base line.
+function protractorShape(s, target) {
+  const { node, long: r } = instrument(s, target),
+    at = (deg, far) => [far * Math.cos((deg * Math.PI) / 180), -far * Math.sin((deg * Math.PI) / 180)];
+  node.append(svgNode("path", { d: `M${-r} 0A${r} ${r} 0 0 1 ${r} 0Z`, fill: "#bae6fd", "fill-opacity": 0.4, stroke: "#0369a1", "stroke-width": 1.5 }));
+  let d = "";
+  for (let deg = 0; deg <= 180; deg += 5) d += "M" + at(deg, r).join(" ") + "L" + at(deg, r - (deg % 10 ? 9 : 17)).join(" ");
+  for (const deg of [30, 60, 90, 120, 150]) d += "M0 0L" + at(deg, r * 0.6).join(" ");
+  node.append(svgNode("path", { d, stroke: "#334155", "stroke-width": 1, fill: "none" }));
+  for (let deg = 0; deg <= 180; deg += 30) {
+    const [x, y] = at(deg, r - 32);
+    mark(node, x, y + (deg % 180 ? 6 : -4), deg, 16);
+  }
+  node.append(svgNode("circle", { r: 5, fill: "#e11d48" }));
+  grips(node, r, 0, -r * 0.3);
   return node;
 }
 // Pictures and typed text are strokes too: two corners, so that the lasso, undo and

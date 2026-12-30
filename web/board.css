@@ -336,23 +336,6 @@ body:not(.watch, .student) #solidLayer .editing {
 #selection [data-grip] {
   cursor: nwse-resize;
 }
-#laserLayer path {
-  fill: none;
-  stroke: #ff2d2d;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  filter: drop-shadow(0 0 3px #ff2d2d);
-  animation: laser 1.3s ease-in forwards;
-  pointer-events: none;
-}
-@keyframes laser {
-  40% {
-    opacity: 0.9;
-  }
-  to {
-    opacity: 0;
-  }
-}
 #sheetHead,
 #sheetBody,
 .sheetGrip {

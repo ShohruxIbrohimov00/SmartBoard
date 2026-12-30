@@ -18,7 +18,8 @@ const ui = (() => {
     paperFixed: false, // A PDF page or a picture: there is no paper to choose.
     graph: null, // The settings of the graph that is selected.
     graphPan: false,
-    laserSize: 4,
+    dash: false,
+    degrees: true,
     laserColor: "#ff2d2d",
     canUndo: false,
     canRedo: false,

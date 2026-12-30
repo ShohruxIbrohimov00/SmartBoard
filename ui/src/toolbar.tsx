@@ -2,6 +2,13 @@ import {
   Box,
   ChartSpline,
   Circle,
+  CircleDot,
+  CornerRightUp,
+  DraftingCompass,
+  Equal,
+  Gauge,
+  Ruler,
+  Tally2,
   Eraser,
   Highlighter,
   ImagePlus,
@@ -13,6 +20,7 @@ import {
   Slash,
   Square,
   Triangle,
+  TriangleRight,
   Type,
   Undo2,
   WandSparkles,
@@ -36,6 +44,12 @@ const shapes: Tool[] = [
   ["rect", "To‘rtburchak", Square],
   ["tri", "Uchburchak", Triangle],
   ["circle", "Aylana", Circle],
+  ["compass", "Sirkul: markazdan tortib chizish", DraftingCompass],
+  ["point", "Nuqta: A, B, C … (qayta tegilsa harf joyi aylanadi)", CircleDot],
+  ["angle", "Burchak: uchi, keyin ikki tomoniga teging", TriangleRight],
+  ["tick", "Teng tomonlar belgisi", Tally2],
+  ["perp", "Perpendikulyar: asos tomon, keyin nuqta", CornerRightUp],
+  ["para", "Parallel: asos tomon, keyin torting", Equal],
 ];
 const colors = [
   ["#182c50", "Qora"],
@@ -44,6 +58,15 @@ const colors = [
   ["#059675", "Yashil"],
   ["#f8b82b", "Sariq"],
   ["#7c3aed", "Binafsha"],
+];
+// Bright colours for a beam of light.
+const laserColors = [
+  ["#ff2d2d", "Qizil"],
+  ["#16e00c", "Yashil"],
+  ["#2f7bff", "Ko‘k"],
+  ["#ff9f0a", "To‘q sariq"],
+  ["#ff2bd6", "Pushti"],
+  ["#a855f7", "Binafsha"],
 ];
 function ToolButton({ tool: [id, label, icon] }: { tool: Tool }) {
   const on = useUI((s) => s.tool === id);
@@ -77,7 +100,7 @@ function ShapeTools() {
         </Button>
       }
     >
-      <div className="flex gap-1">
+      <div className="grid grid-cols-6 gap-1">
         {shapes.map((s) => (
           <PopClose asChild key={s[0]}>
             <Button
@@ -95,6 +118,18 @@ function ShapeTools() {
             </Button>
           </PopClose>
         ))}
+        {(
+          [
+            ["ruler", "Chizg‘ich", Ruler],
+            ["protractor", "Transportir", Gauge],
+          ] as Tool[]
+        ).map((s) => (
+          <PopClose asChild key={s[0]}>
+            <Button id={"add-" + s[0]} size="icon" aria-label={s[1]} title={s[1]} onClick={() => insertInstrument(s[0])}>
+              <ShapeIcon tool={s} />
+            </Button>
+          </PopClose>
+        ))}
       </div>
     </Pop>
   );
@@ -106,7 +141,7 @@ function Sizes() {
   const key = useUI((s) => s.sizeKey),
     size = useUI((s) => s.size),
     // The place stays, so the other buttons do not move under the hand.
-    none = useUI((s) => ["lasso", "laser", "note"].includes(s.tool));
+    none = useUI((s) => ["lasso", "note"].includes(s.tool));
   return (
     <div id="sizes" className={cn("flex", none && "invisible")}>
       {["Ingichka", "O‘rtacha", "Yo‘g‘on"].map((label, i) => (
@@ -129,18 +164,23 @@ function Sizes() {
   );
 }
 function Colors() {
-  const color = useUI((s) => s.color),
+  const laser = useUI((s) => s.tool === "laser"),
+    ink = useUI((s) => s.color),
+    beam = useUI((s) => s.laserColor),
+    color = laser ? beam : ink,
+    list = laser ? laserColors : colors,
+    pick = (c: string) => (laser ? setToolPref("laserColor", c) : useColor(c)),
     [own, setOwn] = useState("#e86f1c"),
-    isOwn = !colors.some(([c]) => c === color);
+    isOwn = !list.some(([c]) => c === color);
   const dot = "size-[21px] rounded-full ring-offset-2 ring-offset-white";
   return (
     <div id="colors" className="flex items-center">
-      {colors.map(([c, label]) => (
+      {list.map(([c, label]) => (
         <Tip key={c} text={label}>
           <button
             aria-label={label}
             aria-pressed={c === color}
-            onClick={() => useColor(c)}
+            onClick={() => pick(c)}
             className="grid h-10 w-[33px] place-items-center rounded-lg @max-[1010px]:w-[30px]"
           >
             <i
@@ -161,7 +201,7 @@ function Colors() {
           value={own}
           onChange={(e) => {
             setOwn(e.target.value);
-            useColor(e.target.value);
+            pick(e.target.value);
           }}
           className="absolute inset-0 size-full cursor-pointer opacity-0"
         />
@@ -182,7 +222,7 @@ const Line = ({ className }: { className?: string }) => (
   <i className={cn("mx-1 h-6 w-px shrink-0 bg-line", className)} />
 );
 export function Toolbar() {
-  const color = useUI((s) => s.color),
+  const color = useUI((s) => (s.tool === "laser" ? s.laserColor : s.color)),
     solid = useUI((s) => !!s.solid),
     canUndo = useUI((s) => s.canUndo),
     canRedo = useUI((s) => s.canRedo);
@@ -257,50 +297,43 @@ export function Toolbar() {
     </div>
   );
 }
-const lasers: [number, string][] = [[2, "Kichik"], [4, "O‘rtacha"], [8, "Katta"]];
-const laserColors: [string, string][] = [
-  ["#ff2d2d", "Qizil"],
-  ["#16c60c", "Yashil"],
-  ["#2f7bff", "Ko‘k"],
-  ["#ff9f0a", "To‘q sariq"],
-  ["#d633ff", "Binafsha"],
-];
 // Options of the tool in hand, over the top edge of the page.
 export function ToolOptions() {
   const tool = useUI((s) => s.tool),
     whole = useUI((s) => s.whole),
     picked = useUI((s) => s.picked),
     clip = useUI((s) => s.clip),
-    laserSize = useUI((s) => s.laserSize),
-    laserColor = useUI((s) => s.laserColor);
-  if (tool !== "erase" && tool !== "lasso" && tool !== "laser") return null;
+    dash = useUI((s) => s.dash),
+    degrees = useUI((s) => s.degrees);
+  const drawing = ["line", "rect", "tri", "circle", "compass", "perp", "para"].includes(tool);
+  if (!["erase", "lasso", "angle", "tick"].includes(tool) && !drawing) return null;
   return (
     <div
       id="context"
       className="no-bar absolute inset-x-0 top-2 mx-auto flex w-fit max-w-[96%] items-center gap-1 overflow-x-auto rounded-2xl border border-line bg-white p-1 shadow-float"
     >
-      {tool === "laser" ? (
+      {drawing ? (
         <>
-          {lasers.map(([size, label], i) => (
-            <Button key={size} data-laser-size={size} size="icon" aria-label={label} title={label} on={laserSize === size} onClick={() => setToolPref("laser", size)}>
-              <i className="rounded-full" style={{ width: 6 + i * 5, height: 6 + i * 5, background: laserColor }} />
-            </Button>
-          ))}
-          <Line />
-          {laserColors.map(([color, label]) => (
-            <button
-              key={color}
-              type="button"
-              data-laser-color={color}
-              aria-label={label}
-              title={label}
-              aria-pressed={laserColor === color}
-              onClick={() => setToolPref("laserColor", color)}
-              className="grid size-10 shrink-0 place-items-center"
-            >
-              <i className={cn("size-[21px] rounded-full ring-offset-2", laserColor === color && "ring-2 ring-blue")} style={{ background: color }} />
-            </button>
-          ))}
+          <Button id="solidLine" size="sm" on={!dash} onClick={() => setToolPref("dash", false)}>
+            ——— Tutash
+          </Button>
+          <Button id="dashLine" size="sm" on={dash} onClick={() => setToolPref("dash", true)}>
+            - - - Punktir
+          </Button>
+          {(tool === "perp" || tool === "para") && (
+            <span className="px-2 text-sm whitespace-nowrap text-soft">
+              {tool === "perp" ? "Asos tomon → nuqta" : "Asos tomon → nuqtadan torting"}
+            </span>
+          )}
+        </>
+      ) : tool === "tick" ? (
+        <span className="px-3 py-1.5 text-sm text-soft">Tomonga teging: 1, 2, 3 chiziqcha, keyin o‘chadi</span>
+      ) : tool === "angle" ? (
+        <>
+          <span className="px-3 py-1.5 text-sm text-soft">Uchi → 1-tomon → 2-tomon</span>
+          <Button id="degrees" size="sm" on={degrees} onClick={() => setToolPref("degrees", !degrees)}>
+            Gradus yozilsin
+          </Button>
         </>
       ) : tool === "erase" ? (
         <>

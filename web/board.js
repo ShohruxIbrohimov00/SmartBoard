@@ -18,6 +18,8 @@ let tool = "pen",
   color = "#182c50";
 function setTool(id) {
   finishSolid();
+  dropAngle();
+  dropSide();
   tool = id;
   moving = turning = false;
   ui.set({ tool });
@@ -320,7 +322,7 @@ const board = $("#board");
 function addPoint(e, inverse = board.getScreenCTM().inverse()) {
   const loc = new DOMPoint(e.clientX, e.clientY).matrixTransform(inverse);
   const precision = pointPrecision(e.pointerType);
-  const x =
+  let x =
       Math.round(Math.max(0, Math.min(1600, loc.x)) * precision) / precision,
     y =
       Math.round(Math.max(0, Math.min(page().h || 900, loc.y)) * precision) /
@@ -329,6 +331,8 @@ function addPoint(e, inverse = board.getScreenCTM().inverse()) {
     eraseTo(x, y);
     return;
   }
+  if (draft.rail) [x, y] = project(x, y, draft.rail);
+  else if (draft.k === "line" || draft.k === "compass") [x, y] = snapPoint(x, y);
   const a = draft.p;
   if (a.length && a.at(-2) === x && a.at(-1) === y) return;
   if (!["pen", "marker", "lasso", "laser"].includes(draft.k) && a.length > 2)
@@ -347,7 +351,7 @@ let lastDraw = 0,
   anchor = null,
   snapped = null;
 function hold() {
-  if (draft.k !== "pen" || !ui.state.smart) return;
+  if (draft.k !== "pen" || draft.rail || !ui.state.smart) return;
   const point = draft.p.slice(-2);
   if (anchor && Math.hypot(point[0] - anchor[0], point[1] - anchor[1]) < px(4))
     return;
@@ -370,14 +374,15 @@ function hold() {
   }, 450);
 }
 function paint() {
-  if (!draft || ["erase", "note", "text"].includes(draft.k)) return;
+  if (!draft || ["erase", "note", "text", "point", "angle", "tick", "perp", "pick"].includes(draft.k)) return;
   if (draft.k === "lasso") return drawLoop(draft.p);
   if (draft.k === "laser") return laserStep();
   hold();
   if (snapped) return;
   $("#temp").replaceChildren();
+  const drawn = draft.k === "compass" ? compassCircle(draft) : draft;
   if (draft.k === "pen") paintWet(draft);
-  else shape(draft, $("#temp"));
+  else shape(drawn, $("#temp"));
   if (
     performance.now() - lastDraw > 65 &&
     online &&
@@ -390,7 +395,7 @@ function paint() {
       send({
         t: "preview",
         start,
-        s: { ...draft, p: delta, q: draft.q?.slice(start / 2) },
+        s: draft.k === "compass" ? drawn : { ...draft, p: delta, q: draft.q?.slice(start / 2) },
       })
     )
       from = draft.p.length;
@@ -418,6 +423,7 @@ if (!pupil) {
       w: strokeWidth(),
       p: [],
     };
+    if (toolPrefs.dash && ["line", "rect", "tri", "circle", "compass", "para"].includes(draft.k)) draft.d = 1;
     if (e.pointerType === "pen" && draft.k === "pen" && tabletPrefs.pressure) {
       draft.q = [];
       draft.gain = tabletPrefs.gain;
@@ -427,7 +433,9 @@ if (!pupil) {
     beginWet();
     from = 0;
     $("#hint").hidden = true;
+    startRail(draft, localPoint(e.clientX, e.clientY));
     addPoint(e);
+    if (draft.k === "laser") holdLaser();
     requestPaint();
   };
   board.onpointermove = (e) => {
@@ -448,7 +456,7 @@ if (!pupil) {
         clearWet();
         inputKind = null;
         if (draft.k === "laser") laserStep(true);
-        const s = snapped || draft;
+        let s = snapped || draft;
         anchor = null;
         snapped = null;
         draft = null;
@@ -462,7 +470,17 @@ if (!pupil) {
           refreshButtons();
           return;
         }
-        if (s.k === "laser") return;
+        if (s.k === "laser" || s.k === "pick") return;
+        delete s.rail;
+        if (s.k === "tick" || s.k === "perp") {
+          if (e.type === "pointerup") (s.k === "tick" ? tickSide : dropPerpendicular)(...s.p.slice(-2));
+          return refreshButtons();
+        }
+        if (s.k === "para") {
+          if (s.p.length < 4 || Math.hypot(s.p.at(-2) - s.p[0], s.p.at(-1) - s.p[1]) < px(8)) return refreshButtons();
+          s.k = "line";
+          dropSide();
+        }
         if (s.k === "note" || s.k === "text") {
           refreshButtons();
           if (e.type === "pointerup")
@@ -472,6 +490,18 @@ if (!pupil) {
         if (s.k === "lasso") {
           if (e.type === "pointerup") finishLoop(s.p);
           return;
+        }
+        if (s.k === "compass") {
+          s = compassCircle(s);
+          // A tap is not a circle.
+          if (s.p[2] - s.p[0] < px(8)) return refreshButtons();
+        }
+        if (s.k === "point" || s.k === "angle") {
+          if (e.type !== "pointerup") return;
+          const [x, y] = s.p.slice(-2);
+          if (s.k === "point" && turnName(x, y)) return refreshButtons();
+          s = s.k === "angle" ? angleTap(x, y) : { k: "point", p: snapPoint(x, y), c: s.c, w: s.w, text: pointName() };
+          if (!s) return;
         }
         remember();
         s.id = strokeID();

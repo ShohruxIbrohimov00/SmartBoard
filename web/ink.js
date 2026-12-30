@@ -1,7 +1,7 @@
 "use strict";
 // Tools that work on finished strokes: eraser, lasso, laser, and pen sizes.
 // A committed stroke is never changed. Edits replace it by strokes with new ids.
-const SIZES = { pen: [2.5, 5, 9], marker: [16, 26, 42], erase: [10, 24, 60], text: [26, 40, 68] };
+const SIZES = { laser: [2, 4, 8], pen: [2.5, 5, 9], marker: [16, 26, 42], erase: [10, 24, 60], text: [26, 40, 68] };
 const toolPrefs = {
   pen: 5,
   marker: 26,
@@ -11,10 +11,12 @@ const toolPrefs = {
   whole: false,
   laser: 4,
   laserColor: "#ff2d2d",
+  dash: false,
+  degrees: true,
 };
 const zoomNow = () => page().view?.[0] || 1;
 const round2 = (n) => Math.round(n * 100) / 100;
-const sizeKey = () => (["marker", "erase", "text"].includes(tool) ? tool : "pen");
+const sizeKey = () => (["marker", "erase", "text", "laser"].includes(tool) ? tool : "pen");
 // Board units for a size that looks the same on screen at every zoom.
 const onScreen = (n) => Math.max(0.5, round2(n / inkScale()));
 // A narrow solution window shows its paper smaller, so there the pen must be wider.
@@ -33,6 +35,276 @@ function pointPrecision(type) {
 }
 
 // Geometry
+// ---- School geometry
+// Lines, compass, points and angles hold on to what is already there, so that a figure
+// closes exactly and an angle is measured from the true vertex.
+function snapPoint(x, y) {
+  let best = null,
+    gap = px(14);
+  for (const s of page().ink) {
+    if (!["point", "line", "rect", "tri"].includes(s.k)) continue;
+    const corners = s.k === "line" || s.k === "point" ? outline(s) : outline(s).slice(0, -1);
+    for (const [u, v] of corners) {
+      const d = Math.hypot(u - x, v - y);
+      // A named point wins over the end of a line beside it.
+      if (d < gap || (s.k === "point" && d < px(14) && d <= gap + px(6))) [best, gap] = [[u, v], d];
+    }
+  }
+  return best || [x, y];
+}
+// The circle round the first point that goes through the last one.
+function compassCircle(s) {
+  const [x, y] = s.p,
+    r = Math.hypot(s.p.at(-2) - x, s.p.at(-1) - y);
+  return { ...s, k: "circle", p: [x - r, y - r, x + r, y + r].map(round2) };
+}
+function pointName() {
+  const used = new Set(page().ink.filter((s) => s.k === "point").map((s) => s.text));
+  for (let n = 0; ; n++) {
+    const name = String.fromCharCode(65 + (n % 26)) + (n < 26 ? "" : Math.floor(n / 26));
+    if (!used.has(name)) return name;
+  }
+}
+function turnName(x, y) {
+  const i = page().ink.findLastIndex((s) => s.k === "point" && Math.hypot(s.p[0] - x, s.p[1] - y) < px(14));
+  if (i < 0) return false;
+  const before = snapshot(),
+    old = page().ink[i];
+  remember();
+  replaceStroke(i, [{ ...old, id: strokeID(), side: ((old.side || 0) + 1) % 4 }]);
+  sendChanges(before);
+  scheduleSave();
+  return true;
+}
+// A side of a figure under the finger.
+function sideAt(x, y) {
+  let best = null,
+    gap = px(16);
+  for (const s of page().ink) {
+    if (!["line", "rect", "tri"].includes(s.k)) continue;
+    const pts = outline(s);
+    for (let i = 1; i < pts.length; i++) {
+      const d = pointGap([x, y], pts[i - 1], pts[i]);
+      if (d < gap) [best, gap] = [[...pts[i - 1], ...pts[i]], d];
+    }
+  }
+  return best;
+}
+function project(x, y, [ax, ay, bx, by]) {
+  const w = bx - ax,
+    h = by - ay,
+    t = ((x - ax) * w + (y - ay) * h) / (w * w + h * h || 1);
+  return [round2(ax + t * w), round2(ay + t * h)];
+}
+function sendStroke(s) {
+  send({ t: "stroke", n: surfaceName(), s });
+  growSheet();
+  scheduleSave();
+}
+function addMark(stroke) {
+  remember();
+  stroke.id = strokeID();
+  page().ink.push(stroke);
+  shape(stroke, $("#strokes"));
+  sendStroke(stroke);
+}
+// Tap a side: one mark, two, three, then none.
+function tickSide(x, y) {
+  const side = sideAt(x, y);
+  if (!side) return toast("Kesma yoki tomonning o‘rtasiga teging");
+  const middle = (p) => [(p[0] + p[2]) / 2, (p[1] + p[3]) / 2],
+    [mx, my] = middle(side),
+    i = page().ink.findIndex((s) => s.k === "tick" && Math.hypot(middle(s.p)[0] - mx, middle(s.p)[1] - my) < 3);
+  if (i < 0) return addMark({ k: "tick", p: side, n: 1, c: color, w: strokeWidth() });
+  const before = snapshot(),
+    old = page().ink[i];
+  remember();
+  replaceStroke(i, old.n < 3 ? [{ ...old, id: strokeID(), n: old.n + 1 }] : []);
+  sendChanges(before);
+}
+// Perpendicular and parallel: first the side they refer to, then where they start.
+let sideRef = null;
+function dropSide() {
+  sideRef = null;
+  board.querySelector("#sideRef")?.remove();
+}
+function chooseSide(x, y) {
+  const side = sideAt(x, y);
+  if (!side) return toast("Avval asos bo‘ladigan kesma yoki tomonga teging");
+  dropSide();
+  sideRef = side;
+  const [ax, ay, bx, by] = side;
+  board.append(svgNode("path", { id: "sideRef", d: `M${ax} ${ay}L${bx} ${by}`, stroke: "#f59e0b", "stroke-width": px(8), "stroke-opacity": 0.5, "stroke-linecap": "round", "pointer-events": "none" }));
+}
+function dropPerpendicular(x, y) {
+  if (!sideRef) return chooseSide(x, y);
+  const from = snapPoint(x, y),
+    foot = project(...from, sideRef);
+  if (Math.hypot(foot[0] - from[0], foot[1] - from[1]) < px(10)) return toast("Nuqta chiziqdan tashqarida bo‘lsin");
+  const [ax, ay, bx, by] = sideRef,
+    end = Math.hypot(ax - foot[0], ay - foot[1]) > Math.hypot(bx - foot[0], by - foot[1]) ? [ax, ay] : [bx, by],
+    look = { c: color, w: strokeWidth() };
+  addMark({ k: "line", p: [...from, ...foot], ...look, ...(toolPrefs.dash ? { d: 1 } : {}) });
+  // One press of undo takes the height away together with its right-angle mark.
+  const mark = { k: "angle", p: [...foot, ...from, ...end], ...look, id: strokeID() };
+  page().ink.push(mark);
+  shape(mark, $("#strokes"));
+  sendStroke(mark);
+  dropSide();
+}
+// What holds a new line to a direction: the ruler's edge, or the side it is parallel to.
+function startRail(draft, at) {
+  if (draft.k === "para") {
+    if (!sideRef) {
+      chooseSide(at.x, at.y);
+      draft.k = "pick";
+      return;
+    }
+    const [x, y] = snapPoint(at.x, at.y),
+      [ax, ay, bx, by] = sideRef;
+    draft.rail = [x, y, x + bx - ax, y + by - ay];
+  } else if (["pen", "marker", "line"].includes(draft.k)) {
+    const ruler = page().ink.findLast(
+      (s) => s.k === "ruler" && pointGap([at.x, at.y], s.p.slice(0, 2), s.p.slice(2)) < px(18),
+    );
+    if (ruler) {
+      draft.rail = ruler.p;
+      delete draft.q;
+    }
+  }
+}
+
+// ---- Ruler and protractor
+function instrumentOutline(s) {
+  const [x, y, u, v] = s.p,
+    long = Math.hypot(u - x, v - y) || 1,
+    a = Math.atan2(v - y, u - x),
+    to = (i, j) => [x + i * Math.cos(a) - j * Math.sin(a), y + i * Math.sin(a) + j * Math.cos(a)];
+  if (s.k === "ruler") return [to(0, 0), to(long, 0), to(long, RULER_WIDE), to(0, RULER_WIDE), to(0, 0)];
+  const arc = Array.from({ length: 19 }, (_, i) => to(long * Math.cos((i * Math.PI) / 18), -long * Math.sin((i * Math.PI) / 18)));
+  return [...arc, to(long, 0)];
+}
+// Its own coordinates: along the base, and across it.
+function onInstrument(s, at) {
+  const [x, y, u, v] = s.p,
+    a = Math.atan2(v - y, u - x),
+    dx = at.x - x,
+    dy = at.y - y;
+  return [dx * Math.cos(a) + dy * Math.sin(a), dy * Math.cos(a) - dx * Math.sin(a), Math.hypot(u - x, v - y)];
+}
+function insertInstrument(kind) {
+  const before = snapshot(),
+    i = page().ink.findIndex((s) => s.k === kind);
+  remember();
+  // The button that brought it takes it away again.
+  if (i >= 0) replaceStroke(i, []);
+  else {
+    const box = $("#paper").getBoundingClientRect(),
+      stage = $("#stage").getBoundingClientRect(),
+      mid = localPoint((Math.max(box.left, stage.left) + Math.min(box.right, stage.right)) / 2, (Math.max(box.top, stage.top) + Math.min(box.bottom, stage.bottom)) / 2),
+      half = kind === "ruler" ? 320 : 0,
+      x = round2(mid.x - half),
+      y = round2(mid.y),
+      s = { k: kind, id: strokeID(), c: "#334155", w: 2, p: [x, y, x + (kind === "ruler" ? 640 : 280), y] };
+    page().ink.push(s);
+    shape(s, $("#strokes"));
+  }
+  sendChanges(before);
+  scheduleSave();
+  refreshButtons();
+}
+// Its body moves it, the orange handle turns it, the cross puts it away. This listens first.
+addEventListener(
+  "pointerdown",
+  (e) => {
+    if (pupil || teacherPreview || e.button !== 0 || !e.target.closest?.("#paper")) return;
+    const at = localPoint(e.clientX, e.clientY);
+    let found = null;
+    for (const s of page().ink.filter((s) => s.k === "ruler" || s.k === "protractor").reverse()) {
+      const [i, j, long] = onInstrument(s, at),
+        ruler = s.k === "ruler",
+        near = (u, v) => Math.hypot(i - u, j - v) < Math.max(20, px(18));
+      let act = null;
+      if (near(long, 0)) act = "turn";
+      else if (ruler ? near(16, RULER_WIDE - 18) : near(0, -long * 0.3)) act = "close";
+      // Tools that measure or draw go through it. The edge of the ruler is for the pen.
+      else if (!["line", "point", "angle", "compass", "erase", "para", "perp", "tick"].includes(tool) &&
+        (ruler ? i > -14 && i < long + 14 && j > px(14) && j < RULER_WIDE : j < 0 && Math.hypot(i, j) < long && Math.hypot(i, j) > px(18)))
+        act = "move";
+      if (act) {
+        found = { s, act };
+        break;
+      }
+    }
+    if (!found) return;
+    e.stopPropagation();
+    e.preventDefault();
+    const { s, act } = found;
+    if (act === "close") return insertInstrument(s.k);
+    const id = e.pointerId,
+      before = snapshot(),
+      [x, y, u, v] = s.p;
+    let now = s;
+    const move = (m) => {
+      if (m.pointerId !== id) return;
+      const to = localPoint(m.clientX, m.clientY),
+        i = page().ink.indexOf(now);
+      if (i < 0) return;
+      let p;
+      if (act === "move") {
+        const dx = to.x - at.x,
+          dy = to.y - at.y;
+        p = [x + dx, y + dy, u + dx, v + dy];
+      } else {
+        let angle = Math.atan2(to.y - y, to.x - x);
+        // Close to level or upright it settles there.
+        const quarter = Math.round(angle / (Math.PI / 2)) * (Math.PI / 2);
+        if (Math.abs(angle - quarter) < 0.035) angle = quarter;
+        const long = limit(Math.hypot(to.x - x, to.y - y), 160, s.k === "ruler" ? 1200 : 420);
+        p = [x, y, x + long * Math.cos(angle), y + long * Math.sin(angle)];
+      }
+      if (now === s) remember();
+      now = { ...s, id: strokeID(), p: p.map(round2) };
+      replaceStroke(i, [now]);
+    };
+    const end = (m) => {
+      if (m.pointerId !== id) return;
+      removeEventListener("pointermove", move, true);
+      removeEventListener("pointerup", end, true);
+      removeEventListener("pointercancel", end, true);
+      if (now !== s) {
+        sendChanges(before);
+        scheduleSave();
+        refreshButtons();
+      }
+    };
+    addEventListener("pointermove", move, true);
+    addEventListener("pointerup", end, true);
+    addEventListener("pointercancel", end, true);
+  },
+  true,
+);
+
+// An angle takes three taps: the vertex, then a point on each side.
+let angleTaps = [];
+function dropAngle() {
+  angleTaps = [];
+  board.querySelector("#angleTaps")?.remove();
+}
+function angleTap(x, y) {
+  angleTaps.push(snapPoint(x, y));
+  board.querySelector("#angleTaps")?.remove();
+  if (angleTaps.length < 3) {
+    const dots = svgNode("g", { id: "angleTaps", "pointer-events": "none" });
+    for (const [u, v] of angleTaps) dots.append(svgNode("circle", { cx: u, cy: v, r: px(6), fill: "#f59e0b" }));
+    board.append(dots);
+    return null;
+  }
+  const p = angleTaps.flat();
+  dropAngle();
+  return { k: "angle", p, c: color, w: strokeWidth(), ...(toolPrefs.degrees ? { n: 1 } : {}) };
+}
+
 function outline(s) {
   const p = s.p,
     [x, y] = p,
@@ -57,6 +329,15 @@ function outline(s) {
         [u, v],
         [(x + u) / 2, y],
       ];
+    case "angle":
+      return angleMarks(s).line;
+    case "tick":
+      return tickLines(s).flat();
+    case "ruler":
+    case "protractor":
+      return instrumentOutline(s);
+    case "point":
+      return [[x, y]];
     case "circle": {
       const r = Math.min(Math.abs(u - x), Math.abs(v - y)) / 2;
       return Array.from({ length: 65 }, (_, i) => [
@@ -201,8 +482,8 @@ function eraseTo(x, y) {
   for (let i = ink.length - 1; i >= 0; i--) {
     const s = ink[i];
     // Pictures and graphs are removed with the lasso, never by accident.
-    if (s.k === "img" || s.k === "graph" || !near(s, from, at, r)) continue;
-    const parts = toolPrefs.whole || s.k === "text"
+    if (["img", "graph", "ruler", "protractor"].includes(s.k) || !near(s, from, at, r)) continue;
+    const parts = toolPrefs.whole || ["text", "point", "angle", "tick"].includes(s.k)
       ? covers(s, at) || touches(s, from, at, r)
         ? []
         : null
@@ -492,19 +773,107 @@ function setupSelection() {
     root.addEventListener(name, end);
 }
 
-// Laser: students see a trail that fades. Nothing is stored.
-function laserTrail(p, w, c) {
+// Laser: a beam of light, not ink. A bright head with a tail that thins away behind it.
+// Nothing is stored. The MP4 export paints the same shapes by the lesson's clock.
+const LASER_LIFE = 900;
+function addLaser(list, p, w, c, now) {
   if (!Array.isArray(p) || p.length < 2) return;
-  const node = svgNode("path", {
-    d: "M" + p.map(Number).join(" ") + (p.length === 2 ? "l.1 0" : ""),
-    "stroke-width": Number(w) || 4,
+  const color = /^#[0-9a-f]{6}$/i.test(c) ? c : "#ff2d2d",
+    width = Number(w) || 4,
+    points = [];
+  for (let i = 0; i + 1 < p.length; i += 2) points.push([+p[i], +p[i + 1]]);
+  const same = (a, b) => a.x === b[0] && a.y === b[1];
+  let trail = list.findLast(
+    (t) => t.c === color && t.w === width && same(t.pts.at(-1), points[0]) && now - t.pts.at(-1).t < 500,
+  );
+  if (!trail) list.push((trail = { c: color, w: width, pts: [] }));
+  // A bunch from the network covers a moment of time: its points are spread over it.
+  const last = trail.pts.at(-1),
+    since = last ? Math.max(last.t, now - 80) : now;
+  points.forEach(([x, y], i) => {
+    const end = trail.pts.at(-1),
+      t = since + ((now - since) * (i + 1)) / points.length;
+    if (end && end.x === x && end.y === y) end.t = t;
+    else trail.pts.push({ x, y, t });
   });
-  const color = /^#[0-9a-f]{6}$/i.test(c) ? c : "#ff2d2d";
-  node.style.stroke = color;
-  // The glow grows with the line, or a thin trail would still look thick.
-  node.style.filter = `drop-shadow(0 0 ${Math.min(3, (Number(w) || 4) / 3)}px ${color})`;
-  $("#laserLayer").append(node);
-  setTimeout(() => node.remove(), 1300);
+}
+// The outline of the beam: one path, so that where it crosses itself it is no darker.
+function cometPath(pts, now, w, grow, head) {
+  const n2 = (n) => Math.round(n * 100) / 100,
+    dot = (x, y, r) =>
+      "M" + n2(x - r) + " " + n2(y) + "a" + n2(r) + " " + n2(r) + " 0 1 0 " + n2(2 * r) + " 0a" +
+      n2(r) + " " + n2(r) + " 0 1 0 " + n2(-2 * r) + " 0z",
+    radius = (q) => (w / 2) * grow * Math.sqrt(Math.max(0, 1 - (now - q.t) / LASER_LIFE));
+  let d = "";
+  for (let i = 0; i < pts.length; i++) {
+    const b = pts[i],
+      rb = radius(b);
+    if (rb <= 0) continue;
+    d += dot(b.x, b.y, rb);
+    const a = pts[i - 1];
+    if (!a) continue;
+    const ra = radius(a),
+      long = Math.hypot(b.x - a.x, b.y - a.y) || 1,
+      nx = -(b.y - a.y) / long,
+      ny = (b.x - a.x) / long,
+      at = (q, r) => n2(q.x + nx * r) + " " + n2(q.y + ny * r);
+    d += "M" + at(a, ra) + "L" + at(b, rb) + "L" + at(b, -rb) + "L" + at(a, -ra) + "z";
+  }
+  const tip = pts.at(-1);
+  if (tip && head && radius(tip) > 0) d += dot(tip.x, tip.y, radius(tip) * head);
+  return d;
+}
+// Halo, colour and white heart, from the outside in.
+const LASER_LAYERS = [
+  { grow: 3.2, head: 1.5, alpha: 0.22 },
+  { grow: 1.5, head: 1.9, alpha: 0.95 },
+  { grow: 0.55, head: 2.1, alpha: 1, white: true },
+];
+const laserTrails = [];
+let laserFrame = 0;
+function drawLasers() {
+  const now = performance.now(),
+    layer = $("#laserLayer");
+  for (let i = laserTrails.length - 1; i >= 0; i--) {
+    const t = laserTrails[i];
+    while (t.pts.length && now - t.pts[0].t >= LASER_LIFE) t.pts.shift();
+    if (!t.pts.length) laserTrails.splice(i, 1);
+  }
+  layer.replaceChildren();
+  for (const t of laserTrails)
+    for (const look of LASER_LAYERS) {
+      const node = svgNode("path", {
+        d: cometPath(t.pts, now, t.w, look.grow, look.head),
+        fill: look.white ? "#ffffff" : t.c,
+        "fill-opacity": look.alpha,
+        "pointer-events": "none",
+      });
+      if (!look.white && look.alpha > 0.5) node.style.filter = `drop-shadow(0 0 ${round2(t.w)}px ${t.c})`;
+      layer.append(node);
+    }
+  laserFrame = laserTrails.length ? requestAnimationFrame(drawLasers) : 0;
+}
+function laserTrail(p, w, c) {
+  addLaser(laserTrails, p, w, c, performance.now());
+  if (!laserFrame) laserFrame = requestAnimationFrame(drawLasers);
+}
+// Held still, the pointer keeps shining where it is.
+let laserHeld = 0;
+function holdLaser() {
+  clearInterval(laserHeld);
+  let was = 0;
+  laserHeld = setInterval(() => {
+    if (draft?.k !== "laser" || draft.p.length < 2) return clearInterval(laserHeld);
+    // Only while it rests: a moving beam reports itself, in order.
+    if (draft.p.length !== was) return void (was = draft.p.length);
+    if (from < was) return laserStep(true);
+    const at = draft.p.slice(-2),
+      p = [...at, ...at],
+      w = onScreen(toolPrefs.laser),
+      c = toolPrefs.laserColor;
+    laserTrail(p, w, c);
+    send({ t: "laser", n: surfaceName(), w, c, p });
+  }, 200);
 }
 function laserStep(final = false) {
   const p = draft.p,
@@ -538,8 +907,9 @@ function sizeUI() {
     penSize: toolPrefs.pen,
     steady: toolPrefs.steady,
     whole: toolPrefs.whole,
-    laserSize: toolPrefs.laser,
     laserColor: toolPrefs.laserColor,
+    dash: toolPrefs.dash,
+    degrees: toolPrefs.degrees,
   });
 }
 function contextUI() {
@@ -569,8 +939,8 @@ function setupInk() {
     for (const k of ["pen", "marker", "erase", "text", "laser"])
       if (saved[k] > 0 && saved[k] <= 80) toolPrefs[k] = saved[k];
     // A thickness remembered from the older, wider set.
-    if (![2, 4, 8].includes(toolPrefs.laser)) toolPrefs.laser = 4;
-    for (const k of ["steady", "whole"])
+    if (toolPrefs.laser === 9) toolPrefs.laser = 4;
+    for (const k of ["steady", "whole", "dash", "degrees"])
       if (typeof saved[k] === "boolean") toolPrefs[k] = saved[k];
   } catch {}
   setupSelection();

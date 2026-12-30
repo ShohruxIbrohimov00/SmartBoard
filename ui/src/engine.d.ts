@@ -72,7 +72,8 @@ type State = {
   paperFixed: boolean;
   graph: { f: string[]; p: Record<string, number>; v: number[]; pts: boolean; min?: boolean; size?: number[] } | null;
   graphPan: boolean;
-  laserSize: number;
+  dash: boolean;
+  degrees: boolean;
   laserColor: string;
   canUndo: boolean;
   canRedo: boolean;
@@ -198,6 +199,7 @@ declare function commitGraph(): void;
 declare function deselectGraph(): void;
 declare function removeGraph(): void;
 declare function foldGraph(): void;
+declare function insertInstrument(kind: string): void;
 declare function zoomGraph(k: number): void;
 declare function homeGraph(): void;
 declare function clearPage(): void;

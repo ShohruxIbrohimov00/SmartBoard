@@ -235,21 +235,21 @@ async function exportMP4({ audio = "aac", fps = 30, progress = () => {} } = {}) 
     .filter((e) => e.text.includes('"laser"'))
     .map((e) => ({ ms: e.ms, ...JSON.parse(e.text) }))
     .filter((m) => m.t === "laser" && m.p?.length >= 2);
-  const lit = (ms) => lasers.filter((m) => m.ms <= ms && ms - m.ms < 1300);
   function paintLaser(ms, scale, origin) {
-    const trails = lit(ms).filter((m) => m.n === page().n);
+    const trails = [];
+    for (const m of lasers)
+      if (m.ms <= ms && ms - m.ms < LASER_LIFE && m.n === page().n) addLaser(trails, m.p, m.w, m.c, m.ms);
     if (!trails.length) return;
     ctx.save();
     onBoard(scale, origin);
-    ctx.lineCap = ctx.lineJoin = "round";
-    ctx.shadowBlur = Math.min(3, (lasers.at(-1)?.w || 4) / 3) * scale;
-    for (const m of trails) {
-      const age = (ms - m.ms) / 1300;
-      ctx.globalAlpha = age < 0.4 ? 1 - age / 4 : 1.5 * (1 - age);
-      ctx.lineWidth = m.w || 4;
-      ctx.strokeStyle = ctx.shadowColor = /^#[0-9a-f]{6}$/i.test(m.c) ? m.c : "#ff2d2d";
-      ctx.stroke(new Path2D("M" + m.p.map(Number).join(" ") + (m.p.length === 2 ? "l.1 0" : "")));
-    }
+    for (const t of trails)
+      for (const look of LASER_LAYERS) {
+        ctx.globalAlpha = look.alpha;
+        ctx.fillStyle = look.white ? "#ffffff" : t.c;
+        ctx.shadowColor = t.c;
+        ctx.shadowBlur = !look.white && look.alpha > 0.5 ? t.w * scale : 0;
+        ctx.fill(new Path2D(cometPath(t.pts, ms, t.w, look.grow, look.head)));
+      }
     ctx.restore();
   }
   async function paintFrame(ms) {

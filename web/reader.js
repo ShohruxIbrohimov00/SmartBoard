@@ -42,6 +42,7 @@ function drawPage(node, a) {
   svg.append(paper);
   drawSolids(a, svg);
   for (const s of a.ink) {
+    if (s.k === "ruler" || s.k === "protractor") continue;
     const shown = shape(s, svg);
     if (s.k !== "graph" || !s.g.min) continue;
     let node = shown,

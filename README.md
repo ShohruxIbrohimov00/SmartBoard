@@ -17,7 +17,10 @@ Ustoz yozadi va gapiradi. O‘quvchilar havoladan kirib tinglashadi, ustoz qabul
 - **Kattalashtirib yozish:** PDF yoki rasmni ikki barmoq bilan 5 martagacha kattalashtiring. Yangi chiziq ekranda bir xil qalinlikda chiqadi, ya’ni betga nisbatan ingichkaroq bo‘ladi va mayda yozish mumkin. Oldingi yozuvlar bet bilan birga kattalashadi. ⋯ menyusidagi belgi bilan o‘chirish mumkin.
 - **O‘chirg‘ich:** «Qisman o‘chirish» faqat tegilgan joyni, «Butun chiziq» chiziqning hammasini oladi. Stilusning yon tugmasi yoki orqa uchi ham o‘chiradi, agar brauzer uni uzatsa.
 - **Belgilash (lasso):** yozuvni o‘rab chizing yoki ustiga teging. Keyin suring, burchagidan kattalashtiring, rang tugmasi bilan rangini almashtiring, ko‘paytiring, nusxalab boshqa betga qo‘ying yoki o‘chiring. 3D jismlar va PDF foni belgilanmaydi.
-- **Lazer:** qalinligi (uch xil) va rangi (besh xil) sahifa tepasidan tanlanadi. O‘quvchilar xuddi shu izni ko‘radi, u o‘zi yo‘qoladi va daftarda qolmaydi.
+- **Geometriya** (shakllar tugmasi): kesma, to‘rtburchak, uchburchak va aylana tutash yoki punktir chiziladi. **Sirkul** markazdan tortib aylana chizadi. **Nuqta** har tegishda A, B, C … qo‘yadi; nuqtaga qayta tegilsa harfi boshqa tomonga o‘tadi. **Burchak** uchta tegishda (uchi, ikki tomoni) yoy va gradusni chizadi, 90° to‘g‘ri burchak belgisi bo‘ladi; gradusni yozmaslik ham mumkin. Kesma, sirkul va burchak yaqindagi nuqta va uchlarga yopishadi.
+- **Lazer:** qalinlik va rang qalamniki turgan qatorda tanlanadi. Yorqin nur dumidan ingichkalashib so‘nadi, bosib turilsa joyida yonib turadi. O‘quvchilar xuddi shu nurni ko‘radi, u daftarda qolmaydi.
+- **Belgilar va yasashlar:** **teng tomonlar** (tomonga tegish: 1, 2, 3 chiziqcha), **perpendikulyar** (asos tomon, keyin nuqta: balandlik va to‘g‘ri burchak belgisi), **parallel** (asos tomon, keyin nuqtadan tortish).
+- **Chizg‘ich va transportir:** shakllar ichidan qo‘yiladi, tanasidan suriladi, to‘q sariq tutqichdan buriladi va uzaytiriladi, ✕ bilan yig‘iladi. Qalam chizg‘ich chetidan to‘g‘ri yuradi. Daftar va PDFga tushmaydi.
 - **↶ va ↷** har bir bet uchun alohida ishlaydi, boshqa betga o‘tib qaytsangiz ham saqlanadi. Sahifa yangilansa tarix tozalanadi.
 - Klaviatura: Ctrl+Z, Ctrl+Y, Ctrl+C, Ctrl+V, Ctrl+D, Delete, Esc.
 

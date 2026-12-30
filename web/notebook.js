@@ -689,6 +689,8 @@ async function exportPDF() {
       if (a.grid && !a.aid) exportPaper(a, sheet, scale, h);
       if (a.solids?.length) exportSolids(a, sheet, scale, h);
       for (const s of a.ink) {
+        // Instruments are not part of the notes.
+        if (s.k === "ruler" || s.k === "protractor") continue;
         if (s.k === "img" || s.k === "text" || s.k === "graph") {
           const data = await objectImage(s);
           if (!data) continue;
@@ -715,7 +717,26 @@ async function exportPDF() {
         );
         const scratch = document.createDocumentFragment(),
           node = shape(s, scratch);
-        if (variablePen(s)) {
+        const dash = s.d ? { borderDashArray: dashes(s).map((n) => n * scale) } : {};
+        if (s.k === "tick") {
+          sheet.drawSvgPath(node.getAttribute("d"), { x: 0, y: h * scale, scale, borderColor: color, borderWidth: s.w * 0.8 * scale });
+        } else if (s.k === "point" || s.k === "angle") {
+          const mark = s.k === "angle" ? angleMarks(s) : null,
+            text = s.k === "point" ? s.text : s.n && mark.degrees !== 90 ? mark.degrees + "°" : "",
+            size = s.w * (s.k === "point" ? 6.5 : 5.5),
+            label = mark ? null : pointLabel(s),
+            [x, y] = mark ? [mark.label[0] - size, mark.label[1] + size * 0.35] : [label.x - (label.left ? size * 0.65 * text.length : 0), label.y];
+          if (mark)
+            sheet.drawSvgPath("M" + mark.line.map((q) => q.join(" ")).join("L"), {
+              x: 0,
+              y: h * scale,
+              scale,
+              borderColor: color,
+              borderWidth: s.w * 0.75 * scale,
+            });
+          else sheet.drawCircle({ x: s.p[0] * scale, y: (h - s.p[1]) * scale, size: s.w * 1.25 * scale, color });
+          if (text) sheet.drawText(text, { x: x * scale, y: (h - y) * scale, size: size * scale, color });
+        } else if (variablePen(s)) {
           sheet.drawSvgPath(node.getAttribute("d"), {
             x: 0,
             y: h * scale,
@@ -730,6 +751,7 @@ async function exportPDF() {
             size: get("r") * scale,
             borderWidth: s.w * scale,
             borderColor: color,
+            ...dash,
           });
         } else {
           sheet.drawSvgPath(node.getAttribute("d"), {
@@ -740,6 +762,7 @@ async function exportPDF() {
             borderWidth: s.w * scale,
             borderOpacity: s.k === "marker" ? 0.32 : 1,
             borderLineCap: LineCapStyle.Round,
+            ...dash,
           });
         }
       }
