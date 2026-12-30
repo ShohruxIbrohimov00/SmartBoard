@@ -447,8 +447,10 @@ function handles() {
     if (!out.some((h) => close(h.at, at))) out.push({ at, end: ends.some((c) => close(c, at)) });
   // A circle drawn for a triangle has the size that the triangle gives it.
   for (const s of ink) if (s.k === "circle" && !s.r) out.push({ at: radiusHandle(s), circle: s, end: true });
-  // The roof of a root is pulled by its end.
-  for (const s of ink) if (s.k === "root") out.push({ at: [s.p[2], s.p[1]], root: s, end: true });
+  // The roof of a root is pulled by its end, an integral by its foot.
+  for (const s of ink)
+    if (s.k === "root") out.push({ at: [s.p[2], s.p[1]], sign: s, end: true });
+    else if (s.k === "integral") out.push({ at: integralLine(s).at(-1), sign: s, end: true });
   return out;
 }
 function drawShapeHandles() {
@@ -560,8 +562,8 @@ addEventListener(
     unpick();
     if (asked >= 0) return askAngle(asked);
     const circle = grab.circle ? page().ink.indexOf(grab.circle) : -1,
-      root = grab.root ? page().ink.indexOf(grab.root) : -1,
-      state = circle < 0 && root < 0 && grab.end ? Planimetry.hold(page().ink, grab.at) : null,
+      sign = grab.sign ? page().ink.indexOf(grab.sign) : -1,
+      state = circle < 0 && sign < 0 && grab.end ? Planimetry.hold(page().ink, grab.at) : null,
       id = e.pointerId;
     // Strokes with a point that the drag moves.
     // Every point that some rule may move when this one does.
@@ -572,7 +574,7 @@ addEventListener(
         : [r.n],
       moved = new Set(state ? [state.grabbed, ...state.rules.flatMap(touched)].flatMap((n) => state.nodes[n].refs.map((r) => r.i)) : []),
       held = new Set(state ? state.nodes[state.grabbed].refs.map((r) => r.i) : []),
-      ids = circle >= 0 || root >= 0 ? [] .concat(circle >= 0 ? circle : []) : [...moved].filter((i) => corners(page().ink[i]).length);
+      ids = circle >= 0 ? [circle] : sign >= 0 ? [] : [...moved].filter((i) => corners(page().ink[i]).length);
     let before = null,
       sent = null,
       last = 0,
@@ -594,7 +596,7 @@ addEventListener(
     const move = (m) => {
       if (m.pointerId !== id) return;
       // A crossing is not a corner of anything: it moves with its sides.
-      if (!state && circle < 0 && root < 0) return;
+      if (!state && circle < 0 && sign < 0) return;
       const to = localPoint(m.clientX, m.clientY);
       if (!before) {
         if (Math.hypot(to.x - at.x, to.y - at.y) < px(4)) return;
@@ -602,10 +604,14 @@ addEventListener(
         sent = before;
         remember();
       }
-      if (root >= 0) {
-        const s = page().ink[root],
-          u = limit(to.x, s.p[0] + (s.p[3] - s.p[1]) * 0.9, 1600);
-        replaceStroke(root, [{ ...s, id: strokeID(), p: [s.p[0], s.p[1], round2(u), s.p[3]] }]);
+      if (sign >= 0) {
+        const s = page().ink[sign],
+          [x, y, u, v] = s.p,
+          next =
+            s.k === "root"
+              ? [x, y, limit(to.x, x + (v - y) * 0.9, 1600), v]
+              : [x, y, u, limit(to.y, y + (u - x) * 2, page().h || 900)];
+        replaceStroke(sign, [{ ...s, id: strokeID(), p: next.map(round2) }]);
       } else if (circle >= 0) {
         const s = page().ink[circle],
           cx = (s.p[0] + s.p[2]) / 2,
@@ -697,7 +703,7 @@ addEventListener(
       clearTimeout(trail);
       board.querySelector("#shapeMeasure")?.remove();
       if (!before) {
-        if (m.type === "pointerup" && circle < 0 && root < 0) pinAngles(grab.at);
+        if (m.type === "pointerup" && circle < 0 && sign < 0) pinAngles(grab.at);
         return;
       }
       sendChanges(sent);
@@ -766,6 +772,8 @@ function outline(s) {
       return [lengthMark(s).at];
     case "root":
       return rootLine(s);
+    case "integral":
+      return integralLine(s);
     case "ruler":
     case "protractor":
       return instrumentOutline(s);
@@ -916,7 +924,7 @@ function eraseTo(x, y) {
     const s = ink[i];
     // Pictures and graphs are removed with the lasso, never by accident.
     if (["img", "graph", "ruler", "protractor"].includes(s.k) || !near(s, from, at, r)) continue;
-    const parts = toolPrefs.whole || ["text", "point", "angle", "tick", "len", "root"].includes(s.k) || s.r
+    const parts = toolPrefs.whole || ["text", "point", "angle", "tick", "len", "root", "integral"].includes(s.k) || s.r
       ? covers(s, at) || touches(s, from, at, r)
         ? []
         : null

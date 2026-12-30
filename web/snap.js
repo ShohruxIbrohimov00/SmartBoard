@@ -50,6 +50,33 @@ function rootOf(pts, top, bottom) {
     round = (n) => Math.round(n * 100) / 100;
   return [c[0] - 0.68 * (bottom - y), y, end[0], bottom].map(round);
 }
+// An integral sign: a hook over the top to the right, a stem, a hook under the bottom to
+// the left. Drawn either way up. Returns [left, top, right, bottom], or null.
+function integralOf(pts, left, top, right, bottom) {
+  const h = bottom - top,
+    w = right - left;
+  if (h < 30 || w < 0.12 * h || w > 0.7 * h) return null;
+  const q = pts[0][1] > pts.at(-1)[1] ? [...pts].reverse() : pts,
+    head = q.findIndex((p) => p[1] === top),
+    foot = q.findIndex((p) => p[1] === bottom),
+    a = q[0],
+    z = q.at(-1);
+  // Both ends turn back: down from the top on the right, up from the bottom on the left.
+  if (foot <= head || a[1] > top + 0.3 * h || z[1] < bottom - 0.3 * h) return null;
+  if (a[1] - top < 0.02 * h || bottom - z[1] < 0.02 * h) return null;
+  if (a[0] - q[head][0] < 0.1 * w || q[foot][0] - z[0] < 0.1 * w) return null;
+  // The stem never wanders back to the right, as the middle of an S does.
+  const stem = q.slice(head, foot + 1).filter((p) => p[1] > top + 0.2 * h && p[1] < bottom - 0.2 * h);
+  let least = Infinity;
+  for (const p of stem) {
+    if (p[0] > least + 0.14 * w) return null;
+    least = Math.min(least, p[0]);
+  }
+  if (stem.length < 2 || stem[0][0] - stem.at(-1)[0] > 0.6 * w) return null;
+  const wide = Math.max(0.22 * h, Math.min(0.42 * h, w)),
+    mid = (left + right) / 2;
+  return [mid - wide / 2, top, mid + wide / 2, bottom].map((n) => Math.round(n * 100) / 100);
+}
 // Recognize a deliberately held freehand stroke in logical board units.
 function snapInk(s, least = 50) {
   const a = s.p;
@@ -66,6 +93,8 @@ function snapInk(s, least = 50) {
   if (scale < least) return null;
   const root = rootOf(pts, y, Y);
   if (root) return { ...s, k: "root", p: root };
+  const integral = integralOf(pts, x, y, X, Y);
+  if (integral) return { ...s, k: "integral", p: integral };
   if (inkDistance(pts[0], pts.at(-1)) > 0.18 * scale) {
     return simplifyInk(pts, scale * 0.055).length === 2
       ? { ...s, k: "line", p: [...pts[0], ...pts.at(-1)] }

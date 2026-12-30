@@ -86,8 +86,8 @@ function shape(s, target) {
   if (s.k === "tick") return tickShape(s, target);
   if (s.k === "measure") return measureShape(s, target);
   if (s.k === "len") return lengthShape(s, target);
-  if (s.k === "root") {
-    const node = svgNode("path", { d: "M" + rootLine(s).map((q) => q.join(" ")).join("L"), fill: "none", stroke: s.c, "stroke-width": s.w, "stroke-linecap": "round", "stroke-linejoin": "round" });
+  if (s.k === "root" || s.k === "integral") {
+    const node = svgNode("path", { d: "M" + (s.k === "root" ? rootLine(s) : integralLine(s)).map((q) => q.join(" ")).join("L"), fill: "none", stroke: s.c, "stroke-width": s.w, "stroke-linecap": "round", "stroke-linejoin": "round" });
     target.append(node);
     return node;
   }
@@ -436,6 +436,29 @@ function rootLine(s) {
     h = v - y,
     at = (a, b) => [Math.round((x + a * h) * 100) / 100, Math.round((y + b * h) * 100) / 100];
   return [at(0, 0.6), at(0.14, 0.52), at(0.36, 1), at(0.68, 0), [u, y]];
+}
+
+// An integral sign filling p = [left, top, right, bottom]: three curves, as points. The
+// hooks keep their size when the sign is made taller; only the stem grows.
+function integralLine(s) {
+  const [x, y, u, v] = s.p,
+    w = u - x,
+    hook = Math.min((v - y) * 0.3, w * 0.9),
+    // The stem's handles stay on their own half, or a short sign would wave.
+    reach = Math.min(hook * 1.8, (v - y) * 0.5),
+    curves = [
+      [[u, y + hook * 0.35], [u - w * 0.08, y - hook * 0.12], [x + w * 0.62, y - hook * 0.12], [x + w * 0.58, y + hook]],
+      [[x + w * 0.58, y + hook], [x + w * 0.54, y + reach], [x + w * 0.46, v - reach], [x + w * 0.42, v - hook]],
+      [[x + w * 0.42, v - hook], [x + w * 0.38, v + hook * 0.12], [x + w * 0.08, v + hook * 0.12], [x, v - hook * 0.35]],
+    ],
+    out = [];
+  for (const [a, b, c, d] of curves)
+    for (let i = out.length ? 1 : 0; i <= 14; i++) {
+      const t = i / 14,
+        k = 1 - t;
+      out.push([0, 1].map((j) => Math.round((k * k * k * a[j] + 3 * k * k * t * b[j] + 3 * k * t * t * c[j] + t * t * t * d[j]) * 100) / 100));
+    }
+  return out;
 }
 
 // The length of a side, in squares of the paper, or an unknown.
