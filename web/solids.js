@@ -153,9 +153,21 @@ const SpaceMath = (() => {
     }
   }
   const cache = new Map();
-  function solid(kind) {
-    if (cache.has(kind)) return cache.get(kind);
+  // dim stretches a solid along its width, height and depth.
+  function solid(kind, dim) {
+    const stretched = dim?.some((v) => v !== 1) ? dim : null,
+      key = stretched ? kind + "@" + stretched.join() : kind;
+    if (cache.has(key)) return cache.get(key);
+    // The scale stays that of the plain shape, so that a taller one looks taller.
+    const plain = stretched ? solid(kind).k : 0;
+    if (cache.size > 200) for (const old of cache.keys()) if (old.includes("@")) cache.delete(old);
     const m = build(kind);
+    if (stretched) {
+      const [w, h, d] = stretched;
+      if (m.family === "round") [m.low, m.high, m.h] = [m.low * w, m.high * w, m.h * h];
+      else if (m.family === "ball") m.axes = m.axes.map((a, i) => a * stretched[i]);
+      else m.pts = m.pts.map(([x, y, z]) => [x * w, y * h, z * d]);
+    }
     if (m.family === "round") roundMesh(m);
     else if (m.family === "ball") ballMesh(m);
     else m.faces = hull(m.pts);
@@ -164,14 +176,14 @@ const SpaceMath = (() => {
     const ys = m.pts.map((p) => p[1]),
       mid = [0, (Math.min(...ys) + Math.max(...ys)) / 2, 0],
       radius = Math.max(...m.pts.map((p) => len(sub(p, mid)))),
-      k = 96 / radius;
+      k = plain || 96 / radius;
     m.fit = (p) => mul(sub(p, mid), k);
     m.k = k;
     m.pts = m.pts.map(m.fit);
     m.edges = edgesOf(m.faces);
     if (m.pts.length <= 48) nameThings(m);
     else roundPoints(m);
-    cache.set(kind, m);
+    cache.set(key, m);
     return m;
   }
   function edgesOf(faces) {
@@ -806,7 +818,7 @@ const SpaceMath = (() => {
     );
   }
   function graphic(s) {
-    const m = solid(s.kind),
+    const m = solid(s.kind, s.dim),
       colors = palettes[s.color] || palettes[0],
       turn = turner(s);
     if (s.open > 0.001 && canOpen(s.kind)) return openGraphic(s, m, colors, turn);
@@ -912,7 +924,8 @@ const SpaceMath = (() => {
       path(front, 'stroke-width="1.35"') +
       above +
       "</g>" +
-      letters
+      letters +
+      (s.measure ? word([0, 108, 0], slope(s), "rgb(180,83,9)", 13) : "")
     );
   }
   function openGraphic(s, m, colors, turn) {
@@ -968,9 +981,53 @@ const SpaceMath = (() => {
       "</g>"
     );
   }
+  // Faces that can be pulled: where each handle sits and which way it goes on screen.
+  function stretch(s) {
+    const m = solid(s.kind, s.dim),
+      box = /^(cube|box|skew)/.test(s.kind);
+    if (s.open > 0.001 || m.family === "regular" || m.regular || (m.family === "ball" && s.kind !== "ellipsoid")) return [];
+    const far = (i) => Math.max(...m.pts.map((p) => Math.abs(p[i]))),
+      turn = turner(s),
+      list = [{ axes: [1], at: [0, far(1), 0] }],
+      // The side turned towards the viewer.
+      side = (i, axes) => {
+        const at = [0, 0, 0];
+        at[i] = far(i);
+        const other = at.map((v) => -v);
+        list.push({ axes, at: turn(at)[2] >= turn(other)[2] ? at : other });
+      };
+    if (box || m.family === "ball") {
+      side(0, [0]);
+      side(2, [2]);
+    } else side(0, [0, 2]);
+    return list
+      .map(({ axes, at }) => {
+        const [x, y] = turn(at);
+        return { axes, x: fmt(x), y: fmt(-y) };
+      })
+      .filter((h) => Math.hypot(h.x, h.y) > 12);
+  }
+  // The angle that changes as a solid is stretched.
+  function slope(s) {
+    const m = solid(s.kind, s.dim),
+      ys = m.pts.map((p) => p[1]),
+      H = Math.max(...ys) - Math.min(...ys),
+      wide = (y) => Math.max(...m.pts.filter((p) => Math.abs(p[1] - y) < 1e-3).map((p) => Math.hypot(p[0], p[2]))),
+      deg = (run) => Math.round((Math.atan2(H, run) * 180) / Math.PI) + "°";
+    if (m.family === "ball" || m.family === "regular" || m.leaning) return "";
+    const R = wide(Math.min(...ys));
+    if (m.family === "pyramid") return "Yon qirra va asos: " + deg(R);
+    if (m.family === "round") {
+      if (m.high === 0) return "Yasovchi va asos: " + deg(R);
+      if (m.low !== m.high) return "Yasovchi va asos: " + deg(R - wide(Math.max(...ys)));
+      return "O‘q kesimi diagonali va asos: " + deg(2 * R);
+    }
+    if (m.tapered) return "Yon qirra va asos: " + deg(R - wide(Math.max(...ys)));
+    return "Diagonal va asos: " + deg(2 * R);
+  }
   // Points a teacher can join, with their places on the drawing.
   function points(s) {
-    const m = solid(s.kind),
+    const m = solid(s.kind, s.dim),
       turn = turner(s);
     return Object.entries(m.points).map(([id, { at }]) => {
       const [x, y, z] = turn(at);
@@ -981,9 +1038,11 @@ const SpaceMath = (() => {
     graphic,
     features,
     points,
+    stretch,
+    slope,
     canOpen,
     openPose,
-    section: (kind, names) => cutBy(solid(kind), names),
+    section: (kind, names, dim) => cutBy(solid(kind, dim), names),
     canCut: (kind) => !["round", "ball"].includes(solid(kind).family),
     // For tests.
     inspect: { solid, opened, netOf, overlaps, section, sphereIn, sphereOut, cutBy, len, sub, dot },

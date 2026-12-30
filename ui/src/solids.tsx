@@ -3,6 +3,7 @@ import {
   Pause,
   Play,
   Rotate3d,
+  Scaling,
   RotateCcw,
   SlidersHorizontal,
   SquareDashed,
@@ -46,6 +47,12 @@ export function SolidBar() {
         <Move size={20} />
         <span className="@max-[720px]:hidden">Surish</span>
       </Button>
+      {s.stretchable && (
+        <Button id="shapeSolid" size="sm" className="h-10" on={s.mode === "shape"} title="Yoqlarni tortib o‘lchamini o‘zgartirish" onClick={() => setSolidMode("shape")}>
+          <Scaling size={20} />
+          <span className="@max-[720px]:hidden">Cho‘zish</span>
+        </Button>
+      )}
       <Button id="solidMore" size="sm" className="h-10" on={propsOpen} onClick={toggleProps}>
         <SlidersHorizontal size={20} />
         <span className="@max-[560px]:hidden">Xossalar</span>

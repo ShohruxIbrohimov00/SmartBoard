@@ -11,7 +11,8 @@ const toolPrefs = {
   whole: false,
   laser: 4,
   laserColor: "#ff2d2d",
-  dash: false,
+  dash: 0,
+  ends: 0,
   degrees: true,
 };
 const zoomNow = () => page().view?.[0] || 1;
@@ -42,7 +43,7 @@ function snapPoint(x, y) {
   let best = null,
     gap = px(14);
   for (const s of page().ink) {
-    if (!["point", "line", "rect", "tri"].includes(s.k)) continue;
+    if (!["point", "line", "rect", "tri", "poly"].includes(s.k)) continue;
     const corners = s.k === "line" || s.k === "point" ? outline(s) : outline(s).slice(0, -1);
     for (const [u, v] of corners) {
       const d = Math.hypot(u - x, v - y);
@@ -81,7 +82,7 @@ function sideAt(x, y) {
   let best = null,
     gap = px(16);
   for (const s of page().ink) {
-    if (!["line", "rect", "tri"].includes(s.k)) continue;
+    if (!["line", "rect", "tri", "poly"].includes(s.k)) continue;
     const pts = outline(s);
     for (let i = 1; i < pts.length; i++) {
       const d = pointGap([x, y], pts[i - 1], pts[i]);
@@ -144,7 +145,7 @@ function dropPerpendicular(x, y) {
   const [ax, ay, bx, by] = sideRef,
     end = Math.hypot(ax - foot[0], ay - foot[1]) > Math.hypot(bx - foot[0], by - foot[1]) ? [ax, ay] : [bx, by],
     look = { c: color, w: strokeWidth() };
-  addMark({ k: "line", p: [...from, ...foot], ...look, ...(toolPrefs.dash ? { d: 1 } : {}) });
+  addMark({ k: "line", p: [...from, ...foot], ...look, ...(toolPrefs.dash ? { d: toolPrefs.dash } : {}) });
   // One press of undo takes the height away together with its right-angle mark.
   const mark = { k: "angle", p: [...foot, ...from, ...end], ...look, id: strokeID() };
   page().ink.push(mark);
@@ -285,6 +286,185 @@ addEventListener(
   true,
 );
 
+// ---- Adjusting a figure by its corners
+const pairs = (p) => Array.from({ length: p.length / 2 }, (_, i) => [p[i * 2], p[i * 2 + 1]]);
+const close = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) < 1.5;
+function corners(s) {
+  if (s.k === "line") return [s.p.slice(0, 2), s.p.slice(-2)];
+  if (s.k === "poly") return pairs(s.p);
+  if (s.k === "rect" || s.k === "tri") return outline(s).slice(0, -1);
+  return [];
+}
+// A circle is adjusted by its radius.
+const radiusHandle = (s) => {
+  const [x, y, u, v] = s.p;
+  return [(x + u) / 2 + Math.min(Math.abs(u - x), Math.abs(v - y)) / 2, (y + v) / 2];
+};
+const handlesOf = (s) => (s.k === "circle" ? [radiusHandle(s)] : corners(s));
+function drawShapeHandles() {
+  if (pupil) return;
+  board.querySelector("#shapeHandles")?.remove();
+  if (tool !== "lasso") return;
+  const group = svgNode("g", { id: "shapeHandles", "pointer-events": "none" });
+  for (const s of page().ink)
+    for (const [x, y] of handlesOf(s))
+      group.append(svgNode("circle", { cx: x, cy: y, r: px(8), fill: "white", stroke: "#f59e0b", "stroke-width": px(2.5) }));
+  board.append(group);
+}
+// Angles where sides meet, the slope of a lone segment, the radius of a circle.
+function measures(ids) {
+  const ink = page().ink,
+    size = px(15),
+    out = [],
+    sides = [];
+  for (const s of ink) {
+    const c = corners(s);
+    for (let i = 0; i < c.length - (s.k === "line" ? 1 : 0); i++) sides.push([c[i], c[(i + 1) % c.length]]);
+  }
+  const done = [];
+  for (const s of ids.map((i) => ink[i])) {
+    if (s.k === "circle") {
+      const [x, y] = radiusHandle(s),
+        r = (s.p[2] - s.p[0]) / 2;
+      out.push([x - r / 2, y - size, "r = " + Math.round((r / CELL) * 10) / 10 + " katak"]);
+      continue;
+    }
+    for (const v of corners(s)) {
+      if (done.some((d) => close(d, v))) continue;
+      done.push(v);
+      const ways = [];
+      for (const [a, b] of sides) {
+        const other = close(a, v) ? b : close(b, v) ? a : null;
+        if (!other) continue;
+        const t = Math.atan2(other[1] - v[1], other[0] - v[0]);
+        if (!ways.some((w) => Math.abs(Math.atan2(Math.sin(w - t), Math.cos(w - t))) < 0.01)) ways.push(t);
+      }
+      ways.sort((a, b) => a - b);
+      if (ways.length < 2) continue;
+      ways.forEach((a, i) => {
+        const turn = (ways[(i + 1) % ways.length] - a + Math.PI * 2) % (Math.PI * 2);
+        if (turn >= Math.PI - 0.008) return;
+        const mid = a + turn / 2;
+        out.push([v[0] + size * 2.4 * Math.cos(mid), v[1] + size * 2.4 * Math.sin(mid), Math.round((turn * 180) / Math.PI) + "°"]);
+      });
+    }
+    if (s.k === "line" && !out.length) {
+      const [[ax, ay], [bx, by]] = corners(s);
+      out.push([(ax + bx) / 2, (ay + by) / 2 - size, Math.round((Math.atan2(Math.abs(by - ay), Math.abs(bx - ax)) * 180) / Math.PI) + "°"]);
+    }
+  }
+  return { k: "measure", p: [], w: size, t: out.slice(0, 30) };
+}
+// Where a dragged corner settles: on another corner, or on a crossing of the squares.
+function settle(x, y, mine) {
+  for (const [i, s] of page().ink.entries())
+    for (const [j, c] of corners(s).entries())
+      if (!mine.some((m) => m.i === i && m.j === j) && Math.hypot(c[0] - x, c[1] - y) < px(12)) return c;
+  if (page().grid === true && !page().aid) {
+    const u = Math.round(x / CELL) * CELL,
+      v = Math.round(y / CELL) * CELL;
+    if (Math.hypot(u - x, v - y) < px(8)) return [u, v];
+  }
+  return [round2(x), round2(y)];
+}
+addEventListener(
+  "pointerdown",
+  (e) => {
+    if (pupil || teacherPreview || tool !== "lasso" || e.button !== 0 || !e.target.closest?.("#paper")) return;
+    const at = localPoint(e.clientX, e.clientY);
+    let grab = null,
+      gap = px(18);
+    page().ink.forEach((s) => {
+      for (const c of handlesOf(s)) {
+        const d = Math.hypot(c[0] - at.x, c[1] - at.y);
+        if (d < gap) [grab, gap] = [{ s, c }, d];
+      }
+    });
+    if (!grab) return;
+    e.stopPropagation();
+    e.preventDefault();
+    unpick();
+    const circle = grab.s.k === "circle" ? page().ink.indexOf(grab.s) : -1,
+      // Everything that shares this corner goes with it: sides, marks and names.
+      mine = [];
+    if (circle < 0)
+      page().ink.forEach((s, i) => {
+        const list = corners(s).length ? corners(s) : ["angle", "tick", "point"].includes(s.k) ? pairs(s.p) : [];
+        list.forEach((c, j) => close(c, grab.c) && mine.push({ i, j }));
+      });
+    const ids = circle < 0 ? [...new Set(mine.map((m) => m.i))].filter((i) => corners(page().ink[i]).length) : [circle];
+    const id = e.pointerId;
+    let before = null,
+      sent = null,
+      last = 0,
+      trail = 0;
+    const share = (values) => {
+      last = performance.now();
+      sendChanges(sent);
+      sent = snapshot();
+      send({ t: "preview", start: 0, n: surfaceName(), s: values });
+    };
+    const show = () => {
+      const values = measures(ids);
+      board.querySelector("#shapeMeasure")?.remove();
+      const group = svgNode("g", { id: "shapeMeasure" });
+      shape(values, group);
+      board.append(group);
+      return values;
+    };
+    const move = (m) => {
+      if (m.pointerId !== id) return;
+      const to = localPoint(m.clientX, m.clientY);
+      if (!before) {
+        if (Math.hypot(to.x - at.x, to.y - at.y) < px(4)) return;
+        before = snapshot();
+        sent = before;
+        remember();
+      }
+      if (circle >= 0) {
+        const s = page().ink[circle],
+          cx = (s.p[0] + s.p[2]) / 2,
+          cy = (s.p[1] + s.p[3]) / 2,
+          r = Math.max(px(6), Math.hypot(to.x - cx, to.y - cy));
+        replaceStroke(circle, [{ ...s, id: strokeID(), p: [cx - r, cy - r, cx + r, cy + r].map(round2) }]);
+      } else {
+        const spot = settle(limit(to.x, 0, 1600), limit(to.y, 0, page().h || 900), mine);
+        for (const i of new Set(mine.map((x) => x.i))) {
+          const s = page().ink[i],
+            figure = corners(s).length > 0,
+            list = figure ? corners(s) : pairs(s.p);
+          for (const x of mine) if (x.i === i) list[x.j] = spot;
+          // A rectangle or triangle with a corner pulled away is a polygon from then on.
+          const k = s.k === "rect" || s.k === "tri" ? "poly" : s.k;
+          replaceStroke(i, [{ ...s, k, id: strokeID(), p: list.flat().map(round2) }]);
+        }
+      }
+      drawShapeHandles();
+      const values = show();
+      // The students must also see where a hand comes to rest.
+      clearTimeout(trail);
+      if (performance.now() - last > 90) share(values);
+      else trail = setTimeout(share, 90, values);
+    };
+    const end = (m) => {
+      if (m.pointerId !== id) return;
+      removeEventListener("pointermove", move, true);
+      removeEventListener("pointerup", end, true);
+      removeEventListener("pointercancel", end, true);
+      clearTimeout(trail);
+      board.querySelector("#shapeMeasure")?.remove();
+      if (!before) return;
+      sendChanges(sent);
+      send({ t: "cancelInk", n: surfaceName() });
+      scheduleSave();
+      refreshButtons();
+    };
+    addEventListener("pointermove", move, true);
+    addEventListener("pointerup", end, true);
+    addEventListener("pointercancel", end, true);
+  },
+  true,
+);
 // An angle takes three taps: the vertex, then a point on each side.
 let angleTaps = [];
 function dropAngle() {
@@ -329,6 +509,8 @@ function outline(s) {
         [u, v],
         [(x + u) / 2, y],
       ];
+    case "poly":
+      return [...pairs(p), [x, y]];
     case "angle":
       return angleMarks(s).line;
     case "tick":
@@ -453,7 +635,7 @@ function cutStroke(s, a, b, r) {
   return pieces
     .filter((o) => o.p.length > 2)
     .map((o) => {
-      const { q: _, gain, ...rest } = s;
+      const { q: _, gain, e, ...rest } = s;
       const part = {
         ...rest,
         id: strokeID(),
@@ -909,6 +1091,7 @@ function sizeUI() {
     whole: toolPrefs.whole,
     laserColor: toolPrefs.laserColor,
     dash: toolPrefs.dash,
+    ends: toolPrefs.ends,
     degrees: toolPrefs.degrees,
   });
 }
@@ -930,6 +1113,7 @@ function toolChanged() {
   unpick();
   sizeUI();
   contextUI();
+  drawShapeHandles();
 }
 function setupInk() {
   if (pupil) return;
@@ -940,7 +1124,9 @@ function setupInk() {
       if (saved[k] > 0 && saved[k] <= 80) toolPrefs[k] = saved[k];
     // A thickness remembered from the older, wider set.
     if (toolPrefs.laser === 9) toolPrefs.laser = 4;
-    for (const k of ["steady", "whole", "dash", "degrees"])
+    if ([1, 2].includes(saved.dash)) toolPrefs.dash = saved.dash;
+    if ([1, 2, 3].includes(saved.ends)) toolPrefs.ends = saved.ends;
+    for (const k of ["steady", "whole", "degrees"])
       if (typeof saved[k] === "boolean") toolPrefs[k] = saved[k];
   } catch {}
   setupSelection();

@@ -49,7 +49,19 @@ function paintSolid(i) {
     g = $("#solidLayer").children[i];
   if (!s || !g || !solidNames.has(s.kind)) return;
   placeSolid(s, g);
+  if (solidMode === "shape" && i === solidSelected) drawStretch(s, g);
   if (pointMode && i === solidSelected && !s.open) drawHandles(s, g);
+}
+function drawStretch(s, g) {
+  for (const h of SpaceMath.stretch(s)) {
+    const n = svgNode("g", {});
+    n.dataset.stretch = h.axes.join("");
+    n.append(
+      svgNode("circle", { cx: h.x, cy: h.y, r: 16, fill: "#ffffff01" }),
+      svgNode("circle", { cx: h.x, cy: h.y, r: 8, fill: "#f59e0b", stroke: "white", "stroke-width": 2.5 }),
+    );
+    g.append(n);
+  }
 }
 // Properties of the selected solid: views, unfolding, drawings inside, own segments.
 let propsOpen = false,
@@ -111,7 +123,7 @@ function choosePoint(id) {
         rest.length < (s.seg || []).length ? rest : [...rest, pick].slice(-60);
     });
   else {
-    const fits = SpaceMath.section(selectedObject().kind, pick);
+    const fits = SpaceMath.section(selectedObject().kind, pick, selectedObject().dim);
     pointMode = null;
     if (fits) modifySolid((s) => (s.cut = pick));
     else {
@@ -174,6 +186,7 @@ function propsUI() {
           show: s.show || {},
           own: !!(s.seg?.length || s.cut),
           mode: solidMode,
+          stretchable: SpaceMath.stretch({ ...s, open: 0 }).length > 0,
           spinning: !!spinFrame,
           points: pointMode,
           chosen: chosen.length,
@@ -238,6 +251,10 @@ function solidBar() {
   propsUI();
   for (const g of $("#solidLayer").children)
     g.classList.toggle("editing", +g.dataset.solid === solidSelected);
+  $("#solidLayer")
+    .querySelectorAll("[data-stretch]")
+    .forEach((n) => n.remove());
+  if (solidMode === "shape" && s && !spinFrame) drawStretch(s, $("#solidLayer").children[solidSelected]);
   board.classList.toggle("solidMove", solidMode === "move");
 }
 function resetGeometryUI() {
@@ -426,8 +443,14 @@ function solidContact(e) {
   if (!solidDrag) {
     stopSpin();
     stopPose();
+    // Read before the drawing is made again.
+    const grip = e.target.closest("[data-stretch]");
     selectSolid(+hit.dataset.solid);
     solidDrag = { points: new Map(), edited: false };
+    const s = selectedObject(),
+      axes = grip && [...grip.dataset.stretch].map(Number),
+      h = axes && SpaceMath.stretch(s).find((x) => x.axes.join("") === grip.dataset.stretch);
+    if (h) solidDrag.stretch = { axes, h, dim: [...(s.dim || [1, 1, 1])], from: localPoint(e.clientX, e.clientY) };
   }
   if (solidDrag.points.size >= 2) return true;
   board.setPointerCapture(e.pointerId);
@@ -443,6 +466,11 @@ function solidMotion(e) {
     d.points.delete(e.pointerId);
     if (!d.points.size) {
       solidDrag = null;
+      clearTimeout(d.trail);
+      if (s.measure) {
+        delete s.measure;
+        paintSolid(solidSelected);
+      }
       sendSolid(true);
     }
     return;
@@ -455,6 +483,26 @@ function solidMotion(e) {
     remember();
     d.edited = true;
     refreshButtons();
+  }
+  if (d.stretch) {
+    const { axes, h, dim, from } = d.stretch,
+      at = localPoint(e.clientX, e.clientY),
+      scale = 200 / s.size,
+      // How far along the face's own direction, as a share of its distance from the centre.
+      share = 1 + (((at.x - from.x) * h.x + (at.y - from.y) * h.y) * scale) / (h.x * h.x + h.y * h.y);
+    s.dim = dim.map((v, i) => (axes.includes(i) ? Math.round(limit(v * share, 0.3, 3) * 50) / 50 : v));
+    s.measure = true;
+    paintSolid(solidSelected);
+    // The students must also see where a hand comes to rest.
+    const tell = () => {
+      lastPoseTime = performance.now();
+      send({ t: "solid", i: solidSelected, n: surfaceName(), s });
+    };
+    clearTimeout(d.trail);
+    if (performance.now() - lastPoseTime > 90) tell();
+    else d.trail = setTimeout(tell, 90);
+    d.points.set(e.pointerId, [e.clientX, e.clientY]);
+    return;
   }
   if (d.points.size === 2) {
     const [a, b] = [...d.points].find(([id]) => id !== e.pointerId)[1];
@@ -489,7 +537,7 @@ function setCube(cube) {
   } catch {}
 }
 function setSolidMode(mode) {
-  if (mode === "move") stopSpin();
+  if (mode !== "turn") stopSpin();
   solidMode = mode;
   solidBar();
 }

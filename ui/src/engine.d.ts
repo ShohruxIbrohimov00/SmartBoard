@@ -45,7 +45,8 @@ type SolidState = {
   open: number;
   show: Record<string, number>;
   own: boolean;
-  mode: "turn" | "move";
+  mode: "turn" | "move" | "shape";
+  stretchable: boolean;
   spinning: boolean;
   points: "seg" | "cut" | null;
   chosen: number;
@@ -72,7 +73,8 @@ type State = {
   paperFixed: boolean;
   graph: { f: string[]; p: Record<string, number>; v: number[]; pts: boolean; min?: boolean; size?: number[] } | null;
   graphPan: boolean;
-  dash: boolean;
+  dash: number;
+  ends: number;
   degrees: boolean;
   laserColor: string;
   canUndo: boolean;

@@ -81,6 +81,52 @@ function ToolButton({ tool: [id, label, icon] }: { tool: Tool }) {
     />
   );
 }
+// A sample of each kind of line, drawn as it will look.
+const lineStyles: [number, string, string][] = [
+  [0, "Tutash", ""],
+  [1, "Punktir", "5 4"],
+  [2, "Shtrix-punktir (o‘q)", "9 3 2 3"],
+];
+const lineEndings: [number, string, string][] = [
+  [0, "Kesma", ""],
+  [3, "Nur", "M5 7a2 2 0 1 0 .1 0"],
+  [1, "Vektor", "M28 4L34 9L28 14"],
+  [2, "Ikki tomonli strelka", "M28 4L34 9L28 14M10 4L4 9L10 14"],
+];
+function Sample({ dash, end }: { dash?: string; end?: string }) {
+  return (
+    <svg width="38" height="18" viewBox="0 0 38 18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M4 9H34" strokeDasharray={dash} />
+      {end && <path d={end} />}
+    </svg>
+  );
+}
+function LineOptions() {
+  const dash = useUI((s) => s.dash),
+    ends = useUI((s) => s.ends),
+    degrees = useUI((s) => s.degrees);
+  return (
+    <div className="mt-1 flex flex-col gap-1 border-t border-line pt-1">
+      <div className="flex gap-1">
+        {lineStyles.map(([value, label, pattern]) => (
+          <Button key={value} data-dash={value} size="sm" className="flex-1 px-1" on={dash === value} aria-label={label} title={label} onClick={() => setToolPref("dash", value)}>
+            <Sample dash={pattern} />
+          </Button>
+        ))}
+      </div>
+      <div className="flex gap-1">
+        {lineEndings.map(([value, label, end]) => (
+          <Button key={value} data-ends={value} size="sm" className="flex-1 px-1" on={ends === value} aria-label={label} title={label} onClick={() => setToolPref("ends", value)}>
+            <Sample end={end} />
+          </Button>
+        ))}
+      </div>
+      <Button id="degrees" size="sm" on={degrees} onClick={() => setToolPref("degrees", !degrees)}>
+        Burchakda gradus yozilsin
+      </Button>
+    </div>
+  );
+}
 function ShapeTools() {
   const tool = useUI((s) => s.tool),
     [last, setLast] = useState(shapes[0]),
@@ -131,6 +177,7 @@ function ShapeTools() {
           </PopClose>
         ))}
       </div>
+      <LineOptions />
     </Pop>
   );
 }
@@ -302,40 +349,14 @@ export function ToolOptions() {
   const tool = useUI((s) => s.tool),
     whole = useUI((s) => s.whole),
     picked = useUI((s) => s.picked),
-    clip = useUI((s) => s.clip),
-    dash = useUI((s) => s.dash),
-    degrees = useUI((s) => s.degrees);
-  const drawing = ["line", "rect", "tri", "circle", "compass", "perp", "para"].includes(tool);
-  if (!["erase", "lasso", "angle", "tick"].includes(tool) && !drawing) return null;
+    clip = useUI((s) => s.clip);
+  if (tool !== "erase" && tool !== "lasso") return null;
   return (
     <div
       id="context"
       className="no-bar absolute inset-x-0 top-2 mx-auto flex w-fit max-w-[96%] items-center gap-1 overflow-x-auto rounded-2xl border border-line bg-white p-1 shadow-float"
     >
-      {drawing ? (
-        <>
-          <Button id="solidLine" size="sm" on={!dash} onClick={() => setToolPref("dash", false)}>
-            ——— Tutash
-          </Button>
-          <Button id="dashLine" size="sm" on={dash} onClick={() => setToolPref("dash", true)}>
-            - - - Punktir
-          </Button>
-          {(tool === "perp" || tool === "para") && (
-            <span className="px-2 text-sm whitespace-nowrap text-soft">
-              {tool === "perp" ? "Asos tomon → nuqta" : "Asos tomon → nuqtadan torting"}
-            </span>
-          )}
-        </>
-      ) : tool === "tick" ? (
-        <span className="px-3 py-1.5 text-sm text-soft">Tomonga teging: 1, 2, 3 chiziqcha, keyin o‘chadi</span>
-      ) : tool === "angle" ? (
-        <>
-          <span className="px-3 py-1.5 text-sm text-soft">Uchi → 1-tomon → 2-tomon</span>
-          <Button id="degrees" size="sm" on={degrees} onClick={() => setToolPref("degrees", !degrees)}>
-            Gradus yozilsin
-          </Button>
-        </>
-      ) : tool === "erase" ? (
+      {tool === "erase" ? (
         <>
           <Button id="erasePart" size="sm" on={!whole} onClick={() => setToolPref("whole", false)}>
             Qisman o‘chirish
@@ -357,7 +378,7 @@ export function ToolOptions() {
             </>
           ) : (
             <span className="px-3 py-1.5 text-sm text-soft">
-              Yozuvni o‘rab chizing yoki ustiga teging
+              Yozuvni o‘rab chizing · shaklni uchidan torting
             </span>
           )}
           {clip && (

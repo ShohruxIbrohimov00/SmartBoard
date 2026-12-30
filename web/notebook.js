@@ -754,7 +754,9 @@ async function exportPDF() {
             ...dash,
           });
         } else {
-          sheet.drawSvgPath(node.getAttribute("d"), {
+          if (s.e && s.k === "line")
+            sheet.drawSvgPath(lineEnds(s), { x: 0, y: h * scale, scale, borderColor: color, borderWidth: s.w * scale });
+          sheet.drawSvgPath(s.e && s.k === "line" ? node.firstChild.getAttribute("d") : node.getAttribute("d"), {
             x: 0,
             y: h * scale,
             scale,

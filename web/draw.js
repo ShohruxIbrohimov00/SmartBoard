@@ -84,6 +84,15 @@ function shape(s, target) {
   if (s.k === "point") return pointShape(s, target);
   if (s.k === "angle") return angleShape(s, target);
   if (s.k === "tick") return tickShape(s, target);
+  if (s.k === "measure") return measureShape(s, target);
+  if (s.e && s.k === "line") {
+    const group = svgNode("g", {});
+    target.append(group);
+    const { e, ...plain } = s;
+    shape(plain, group);
+    group.append(svgNode("path", { d: lineEnds(s), fill: "none", stroke: s.c, "stroke-width": s.w, "stroke-linecap": "round", "stroke-linejoin": "round" }));
+    return group;
+  }
   if (s.k === "ruler") return rulerShape(s, target);
   if (s.k === "protractor") return protractorShape(s, target);
   const p = s.p,
@@ -115,6 +124,9 @@ function shape(s, target) {
     case "tri":
       attrs.d = "M" + (x + u) / 2 + " " + y + "L" + x + " " + v + "H" + u + "Z";
       break;
+    case "poly":
+      attrs.d = "M" + p.join(" ") + "Z";
+      break;
     case "line":
       attrs.d = "M" + x + " " + y + "L" + u + " " + v;
       break;
@@ -127,7 +139,48 @@ function shape(s, target) {
   target.append(node);
   return node;
 }
-const dashes = (s) => [s.w * 2, s.w * 2.8];
+// 1 is dashed (a hidden edge), 2 is dash and dot (an axis).
+const dashes = (s) => (s.d === 2 ? [s.w * 5, s.w * 2.2, s.w * 0.5, s.w * 2.2] : [s.w * 2, s.w * 2.8]);
+// How a segment ends: 1 a vector's arrow, 2 arrows both ways, 3 a ray from a dot.
+function lineEnds(s) {
+  const [x, y] = s.p,
+    u = s.p.at(-2),
+    v = s.p.at(-1),
+    a = Math.atan2(v - y, u - x),
+    size = s.w * 4,
+    n = (value) => Math.round(value * 100) / 100,
+    head = (px, py, angle) =>
+      "M" + [angle + 2.7, null, angle - 2.7]
+        .map((t) => (t === null ? n(px) + " " + n(py) : n(px + size * Math.cos(t)) + " " + n(py + size * Math.sin(t))))
+        .join("L");
+  if (s.e === 1) return head(u, v, a);
+  if (s.e === 2) return head(u, v, a) + head(x, y, a + Math.PI);
+  const r = s.w * 0.9;
+  return `M${n(x - r)} ${y}a${r} ${r} 0 1 0 ${n(2 * r)} 0a${r} ${r} 0 1 0 ${n(-2 * r)} 0`;
+}
+// Values shown while a figure is being adjusted.
+function measureShape(s, target) {
+  const node = svgNode("g", { "pointer-events": "none" });
+  for (const [x, y, value] of s.t || []) {
+    const text = svgNode("text", {
+      x,
+      y,
+      fill: "#b45309",
+      "font-size": s.w,
+      "font-weight": 700,
+      "font-family": TEXT_FONT,
+      "text-anchor": "middle",
+      "dominant-baseline": "central",
+      stroke: "white",
+      "stroke-width": s.w / 4,
+      "paint-order": "stroke",
+    });
+    text.textContent = value;
+    node.append(text);
+  }
+  target.append(node);
+  return node;
+}
 // School geometry: a named point, and the mark of an angle.
 // The name stands up-right of its point; a tap on the point moves it round.
 function pointLabel(s) {

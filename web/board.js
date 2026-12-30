@@ -16,11 +16,18 @@ for (const n of document.querySelectorAll("[data-i]"))
 const toast = ui.toast;
 let tool = "pen",
   color = "#182c50";
+const toolHints = {
+  angle: "Burchak: uchiga, keyin ikki tomoniga teging",
+  tick: "Tomonga teging: 1, 2, 3 chiziqcha, keyin o‘chadi",
+  perp: "Asos tomonga, keyin nuqtaga teging",
+  para: "Asos tomonga teging, keyin nuqtadan torting",
+};
 function setTool(id) {
   finishSolid();
   dropAngle();
   dropSide();
   tool = id;
+  if (toolHints[id]) toast(toolHints[id]);
   moving = turning = false;
   ui.set({ tool });
   modeUI();
@@ -97,7 +104,10 @@ function send(data) {
   return true;
 }
 function refreshButtons() {
-  if (!pupil) drawGraphFrame();
+  if (!pupil) {
+    drawGraphFrame();
+    drawShapeHandles();
+  }
   ui.set({ canUndo: undo.length > 0, canRedo: redo.length > 0 });
   $("#hint").hidden = !!(
     page().aid ||
@@ -423,7 +433,8 @@ if (!pupil) {
       w: strokeWidth(),
       p: [],
     };
-    if (toolPrefs.dash && ["line", "rect", "tri", "circle", "compass", "para"].includes(draft.k)) draft.d = 1;
+    if (toolPrefs.dash && ["line", "rect", "tri", "circle", "compass", "para"].includes(draft.k)) draft.d = toolPrefs.dash;
+    if (toolPrefs.ends && ["line", "para"].includes(draft.k)) draft.e = toolPrefs.ends;
     if (e.pointerType === "pen" && draft.k === "pen" && tabletPrefs.pressure) {
       draft.q = [];
       draft.gain = tabletPrefs.gain;
