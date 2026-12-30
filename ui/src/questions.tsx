@@ -157,6 +157,7 @@ function Card({q}: {q: Question}) {
 export function Questions() {
   const qa = useUI(s => s.qa), questions = useUI(s => s.questions);
   const mine = useUI(s => s.mine), feedback = useUI(s => s.feedback);
+  const filming = useUI(s => s.filming);
   const [history, setHistory] = useState(false);
   useEffect(() => setHistory(false), [qa.round, qa.active]);
   const priority = (q: Question) => q.id === qa.active ? 5 :
@@ -165,6 +166,15 @@ export function Questions() {
   const visible = questions.filter(q => q.id === qa.active || (q.status === "done") === history ||
     (pupil && mine.includes(q.id) && q.status === "done" && !feedback.includes(q.id)));
   visible.sort((a,b) => priority(b)-priority(a) || b.count-a.count);
+  if (!pupil && filming) return (
+    <>
+      <Controls/>
+      <p id="hiddenQuestions" className="rounded-xl bg-wash p-3 text-sm">
+        Videoga olish rejimi: ismlar va savollar yashirilgan.{" "}
+        <b>{questions.filter(q => q.status !== "done").length} ta savol</b> kutmoqda.
+      </p>
+    </>
+  );
   return (
     <>
       {!pupil && <Controls/>}

@@ -65,14 +65,17 @@ function Windows() {
 }
 function Toasts() {
   const list = useUI((s) => s.toasts),
+    filming = useUI((s) => s.filming),
     seen = useRef(0);
   useEffect(() => {
     for (const { id, text } of list)
       if (id > seen.current) {
         seen.current = id;
-        toast(text);
+        // Messages can name a student, so none are shown on a filmed screen.
+        if (!filming) toast(text);
       }
-  }, [list]);
+    if (filming) toast.dismiss();
+  }, [list, filming]);
   return (
     <Toaster
       position={pupil ? "top-center" : "bottom-center"}

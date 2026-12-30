@@ -185,6 +185,10 @@ Internetga joylash: `deploy/README.md`. Ustozlar uchun Android ilova: `android/R
 
 Yozuvlar ro‘yxatidagi yuklab olish belgisi yangi oyna ochadi. Video shu qurilmaning o‘zida yasaladi (1920×1080, 30 fps gacha, H.264 va AAC 48 kbit/s), serverga yuk tushmaydi va ekran yozib olinmaydi. Oxirida **Saqlash**ni bosing. Kompyuterda Chrome yoki Edge kerak. GLB modellar videoga tushmaydi.
 
+### Videoga olish rejimi
+
+Ustoz qurilmaning o‘z ekran yozgichidan foydalansa, pastki paneldagi **Videoga** tugmasini bosadi. Savollar matni, o‘quvchilar ismi va bildirishnomalar ekranda ko‘rinmaydi, faqat savollar soni qoladi. Qayta bosilsa hammasi ko‘rinadi, o‘qishdan oldin ekran yozgichni to‘xtatib turing. Sukut bo‘yicha o‘chiq. SmartBoard o‘zi ekranni yozmaydi.
+
 ## Hujjatlar va yozuvlar
 
 - **Daftar → Fayl qo‘shish** orqali PDF, PNG, JPG, WebP va GLB tanlang. Birinchi import boshlang‘ich bo‘sh bet o‘rnini oladi. Keyingi fayllar oxiriga yoki tanlangan betdan oldin yoki keyin tushadi. Daftardagi varaqlarni tanlab strelkalar bilan siljiting. Sichqoncha bilan sudrash ham mumkin. «Nusxa» betni yozuvlari bilan ko‘paytiradi. «Ochish» betga o‘tadi.

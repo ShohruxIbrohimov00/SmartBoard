@@ -64,6 +64,7 @@ const ui = (() => {
     finish: "",
     // Recorded lessons
     recording: false,
+    filming: false, // The teacher's screen is being filmed: no names or questions on it.
     records: null,
     recordsFailed: false,
     mp4: null, // The MP4 being made from a recording.

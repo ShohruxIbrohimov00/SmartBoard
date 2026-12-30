@@ -3,6 +3,7 @@ import {
   ChevronLeft,
   ChevronRight,
   CircleDot,
+  EyeOff,
   Hand,
   LogOut,
   MessageSquare,
@@ -99,6 +100,7 @@ function Calls() {
     questions = useUI((s) => s.questions),
     mode = useUI((s) => s.qa.mode),
     recording = useUI((s) => s.recording),
+    filming = useUI((s) => s.filming),
     panel = useUI((s) => s.panel);
   return (
     <div className={cn(group, "gap-1")}>
@@ -118,6 +120,14 @@ function Calls() {
         tone={recording ? "danger" : undefined}
         on={recording}
         onClick={pressRecord}
+      />
+      <Call
+        id="filming"
+        icon={EyeOff}
+        text={filming ? "Yashirilgan" : "Videoga"}
+        tone={filming ? "danger" : undefined}
+        on={filming}
+        onClick={() => ui.set({ filming: !filming })}
       />
       <Call
         id="members"

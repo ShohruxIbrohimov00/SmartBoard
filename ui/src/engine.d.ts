@@ -114,6 +114,7 @@ type State = {
   soundBusy: boolean;
   finish: string;
   recording: boolean;
+  filming: boolean;
   records: { records: Recording[]; quota: number } | null;
   recordsFailed: boolean;
   mp4: { progress: number; url: string; error: string; name?: string; mb?: number;

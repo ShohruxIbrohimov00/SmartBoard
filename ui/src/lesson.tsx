@@ -4,7 +4,14 @@ import { Questions, StudentBar } from "./questions";
 import { Button, cn, Field, Toggle, useUI } from "./kit";
 
 function People() {
-  const students = useUI((s) => s.students);
+  const students = useUI((s) => s.students),
+    filming = useUI((s) => s.filming);
+  if (filming && students.length)
+    return (
+      <p id="people" className="text-soft">
+        Videoga olish rejimi: ismlar yashirilgan. {students.length} ta o‘quvchi.
+      </p>
+    );
   if (!students.length)
     return (
       <p id="people" className="text-soft">
