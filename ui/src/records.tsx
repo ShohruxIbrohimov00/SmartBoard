@@ -114,9 +114,6 @@ export function Mp4() {
         ) : m.url ? (
           <>
             <p className="text-soft">Tayyor: {m.mb!.toFixed(1)} MB</p>
-            {m.opus && (
-              <p className="text-sm text-soft">Bu brauzer AAC yozolmaydi, ovoz Opus’da. Eski qurilmalarda eshitilmasligi mumkin.</p>
-            )}
             <a id="mp4Save" href={m.url} download={m.name}
               className="rounded-xl bg-blue px-4 py-3 font-medium text-white">
               Saqlash

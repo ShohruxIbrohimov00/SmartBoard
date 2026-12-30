@@ -117,7 +117,7 @@ type State = {
   records: { records: Recording[]; quota: number } | null;
   recordsFailed: boolean;
   mp4: { progress: number; url: string; error: string; name?: string; mb?: number;
-    opus?: boolean; model?: boolean } | null;
+    model?: boolean } | null;
   player: { ready: boolean; playing: boolean; note: string; title: string; now: number; total: number; rate: number };
   cam: { on: boolean; mode: string; round: boolean; size: number; side: number };
   camVisible: boolean;
