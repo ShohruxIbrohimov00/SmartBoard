@@ -50,7 +50,7 @@ export function Settings() {
       <Toggle
         id="smart"
         label="Shaklni tekislash"
-        note="Chizib bo‘lgach, qalamni bir lahza ushlab turing. Ildiz va integral belgisi ham taniladi."
+        note="Chizib bo‘lgach, qalamni bir lahza ushlab turing. Ildiz, integral, yig‘indi, qavslar va strelka ham taniladi."
         on={smart}
         onChange={(on) => ui.set({ smart: on })}
       />

@@ -447,10 +447,10 @@ function handles() {
     if (!out.some((h) => close(h.at, at))) out.push({ at, end: ends.some((c) => close(c, at)) });
   // A circle drawn for a triangle has the size that the triangle gives it.
   for (const s of ink) if (s.k === "circle" && !s.r) out.push({ at: radiusHandle(s), circle: s, end: true });
-  // The roof of a root is pulled by its end, an integral by its foot.
+  // The roof of a root is pulled by its end, an integral and the brackets by their feet.
   for (const s of ink)
     if (s.k === "root") out.push({ at: [s.p[2], s.p[1]], sign: s, end: true });
-    else if (s.k === "integral") out.push({ at: integralLine(s).at(-1), sign: s, end: true });
+    else if (["integral", "brace", "paren", "bracket"].includes(s.k)) out.push({ at: SIGNS[s.k](s).at(-1), sign: s, end: true });
   return out;
 }
 function drawShapeHandles() {
@@ -610,7 +610,7 @@ addEventListener(
           next =
             s.k === "root"
               ? [x, y, limit(to.x, x + (v - y) * 0.9, 1600), v]
-              : [x, y, u, limit(to.y, y + (u - x) * 2, page().h || 900)];
+              : [x, y, u, limit(to.y, y + Math.abs(u - x) * 2, page().h || 900)];
         replaceStroke(sign, [{ ...s, id: strokeID(), p: next.map(round2) }]);
       } else if (circle >= 0) {
         const s = page().ink[circle],
@@ -771,9 +771,12 @@ function outline(s) {
     case "len":
       return [lengthMark(s).at];
     case "root":
-      return rootLine(s);
     case "integral":
-      return integralLine(s);
+    case "brace":
+    case "sum":
+    case "paren":
+    case "bracket":
+      return SIGNS[s.k](s);
     case "ruler":
     case "protractor":
       return instrumentOutline(s);
@@ -924,7 +927,7 @@ function eraseTo(x, y) {
     const s = ink[i];
     // Pictures and graphs are removed with the lasso, never by accident.
     if (["img", "graph", "ruler", "protractor"].includes(s.k) || !near(s, from, at, r)) continue;
-    const parts = toolPrefs.whole || ["text", "point", "angle", "tick", "len", "root", "integral"].includes(s.k) || s.r
+    const parts = toolPrefs.whole || ["text", "point", "angle", "tick", "len", "root", "integral", "brace", "sum", "paren", "bracket"].includes(s.k) || s.r
       ? covers(s, at) || touches(s, from, at, r)
         ? []
         : null

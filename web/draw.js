@@ -86,8 +86,8 @@ function shape(s, target) {
   if (s.k === "tick") return tickShape(s, target);
   if (s.k === "measure") return measureShape(s, target);
   if (s.k === "len") return lengthShape(s, target);
-  if (s.k === "root" || s.k === "integral") {
-    const node = svgNode("path", { d: "M" + (s.k === "root" ? rootLine(s) : integralLine(s)).map((q) => q.join(" ")).join("L"), fill: "none", stroke: s.c, "stroke-width": s.w, "stroke-linecap": "round", "stroke-linejoin": "round" });
+  if (SIGNS[s.k]) {
+    const node = svgNode("path", { d: "M" + SIGNS[s.k](s).map((q) => q.join(" ")).join("L"), fill: "none", stroke: s.c, "stroke-width": s.w, "stroke-linecap": "round", "stroke-linejoin": "round" });
     target.append(node);
     return node;
   }
@@ -460,6 +460,47 @@ function integralLine(s) {
     }
   return out;
 }
+
+// A curly brace; p = [point side, top, open side, bottom]. The point may be left or right.
+function braceLine(s) {
+  const [x, y, u, v] = s.p,
+    mid = (x + u) / 2,
+    half = (v - y) / 2,
+    r = Math.min(half * 0.5, Math.abs(u - x) * 1.1),
+    out = [];
+  const bend = (a, c, b) => {
+    for (let i = out.length ? 1 : 0; i <= 8; i++) {
+      const t = i / 8,
+        k = 1 - t;
+      out.push([0, 1].map((j) => Math.round((k * k * a[j] + 2 * k * t * c[j] + t * t * b[j]) * 100) / 100));
+    }
+  };
+  bend([u, y], [mid, y], [mid, y + r]);
+  bend([mid, y + half - r], [mid, y + half], [x, y + half]);
+  bend([x, y + half], [mid, y + half], [mid, y + half + r]);
+  bend([mid, v - r], [mid, v], [u, v]);
+  return out;
+}
+// Round and square brackets; p = [bow or spine side, top, open side, bottom].
+function parenLine(s) {
+  const [x, y, u, v] = s.p;
+  return Array.from({ length: 25 }, (_, i) => {
+    const t = i / 24;
+    return [Math.round((x + (u - x) * (2 * t - 1) ** 2) * 100) / 100, Math.round((y + (v - y) * t) * 100) / 100];
+  });
+}
+function bracketLine(s) {
+  const [x, y, u, v] = s.p;
+  return [[u, y], [x, y], [x, v], [u, v]];
+}
+// A sum sign filling p = [left, top, right, bottom].
+function sumLine(s) {
+  const [x, y, u, v] = s.p,
+    h = v - y;
+  return [[u, y + h * 0.12], [u, y], [x, y], [x + (u - x) * 0.6, y + h / 2], [x, v], [u, v], [u, v - h * 0.12]];
+}
+// Signs written by hand and drawn neatly, each as a line through points.
+const SIGNS = { root: (s) => rootLine(s), integral: (s) => integralLine(s), brace: (s) => braceLine(s), sum: (s) => sumLine(s), paren: (s) => parenLine(s), bracket: (s) => bracketLine(s) };
 
 // The length of a side, in squares of the paper, or an unknown.
 function lengthMark(s) {
