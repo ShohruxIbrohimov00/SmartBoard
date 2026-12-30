@@ -116,6 +116,8 @@ type State = {
   recording: boolean;
   records: { records: Recording[]; quota: number } | null;
   recordsFailed: boolean;
+  mp4: { progress: number; url: string; error: string; name?: string; mb?: number;
+    opus?: boolean; model?: boolean } | null;
   player: { ready: boolean; playing: boolean; note: string; title: string; now: number; total: number; rate: number };
   cam: { on: boolean; mode: string; round: boolean; size: number; side: number };
   camVisible: boolean;
@@ -227,6 +229,7 @@ declare function pressRecord(): void;
 declare function openRecords(): void;
 declare function deleteRecord(r: Recording): void;
 declare function playTape(): void;
+declare let stopMP4: boolean;
 declare function seekTape(ms: number): void;
 declare function rateTape(rate: number): void;
 

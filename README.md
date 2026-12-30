@@ -181,6 +181,10 @@ Internetga joylash: `deploy/README.md`. Ustozlar uchun Android ilova: `android/R
 - Fayllar `DATA_DIR/records` papkasida. Hisobsiz rejimda ro‘yxat kaliti dars o‘tilgan brauzerda turadi, brauzer xotirasi tozalansa ro‘yxat yo‘qoladi.
 - Ijro uchun Ogg Opus kerak: Chrome, Edge, Firefox yoki yangi Safari. iPhone va iPad’da sinalmagan.
 
+### MP4 yuklab olish
+
+Yozuvlar ro‘yxatidagi yuklab olish belgisi yangi oyna ochadi. Video shu qurilmaning o‘zida yasaladi (1920×1080, H.264 va AAC), serverga yuk tushmaydi va ekran yozib olinmaydi. Oxirida **Saqlash**ni bosing. Kompyuterda Chrome yoki Edge kerak. AAC yozolmaydigan brauzerda ovoz Opus bo‘ladi. GLB modellar videoga tushmaydi.
+
 ## Hujjatlar va yozuvlar
 
 - **Daftar → Fayl qo‘shish** orqali PDF, PNG, JPG, WebP va GLB tanlang. Birinchi import boshlang‘ich bo‘sh bet o‘rnini oladi. Keyingi fayllar oxiriga yoki tanlangan betdan oldin yoki keyin tushadi. Daftardagi varaqlarni tanlab strelkalar bilan siljiting. Sichqoncha bilan sudrash ham mumkin. «Nusxa» betni yozuvlari bilan ko‘paytiradi. «Ochish» betga o‘tadi.
@@ -226,10 +230,13 @@ Tayyor fayllar `web/ui` da turadi, shuning uchun serverga Node.js kerak emas. Ya
 
 ## Kutubxonalar
 
-Serverga Node.js kerak emas. PDF.js 5.4.624, pdf-lib 1.17.1 va Three.js 0.188.0 hamda litsenziyalari web/vendor ichida. 3D modulni qayta yig‘ish uchun loyiha papkasida quyidagilarni bajaring.
+Serverga Node.js kerak emas. PDF.js 5.4.624, pdf-lib 1.17.1, Three.js 0.188.0 va Mediabunny 1.66.8 (MPL-2.0) hamda litsenziyalari web/vendor ichida. 3D modulni qayta yig‘ish uchun loyiha papkasida quyidagilarni bajaring.
 
 ```bash
 npm install --no-save three@0.188.0 esbuild@0.28.2
 npx esbuild model-source.js --bundle --minify --format=esm --outfile=web/vendor/model.mjs
+echo 'export {Output,Mp4OutputFormat,BufferTarget,CanvasSource,AudioSampleSource,AudioSample,EncodedAudioPacketSource,EncodedPacket,canEncodeAudio,canEncodeVideo} from "mediabunny";' > mp4-entry.js
+npm install --no-save mediabunny@1.66.8
+npx esbuild mp4-entry.js --bundle --minify --format=esm --outfile=web/vendor/mediabunny.mjs
 npx esbuild solids-source.js --bundle --minify --format=iife --global-name=SpaceMath --outfile=web/spacemath.js
 ```

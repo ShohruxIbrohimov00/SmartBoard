@@ -1,4 +1,4 @@
-import { ExternalLink, Pause, Play, Trash2 } from "lucide-react";
+import { Download, ExternalLink, Pause, Play, Trash2 } from "lucide-react";
 import { CopyRow } from "./invite";
 import { Button, Slide, useUI } from "./kit";
 
@@ -45,6 +45,17 @@ export function Records() {
                   >
                     <ExternalLink size={19} />
                   </a>
+                  <a
+                    href={"/r/" + r.id + "?mp4"}
+                    target="_blank"
+                    rel="noopener"
+                    data-mp4={r.id}
+                    aria-label={r.title + " yozuvini MP4 qilib yuklab olish"}
+                    title="MP4 yuklab olish"
+                    className="grid size-10 place-items-center rounded-xl text-blue hover:bg-wash"
+                  >
+                    <Download size={19} />
+                  </a>
                   <Button size="icon" aria-label={r.title + " yozuvini o‘chirish"} title="O‘chirish"
                     className="text-soft" onClick={() => deleteRecord(r)}>
                     <Trash2 size={18} />
@@ -86,6 +97,41 @@ export function Player() {
           </Button>
         </div>
       )}
+    </div>
+  );
+}
+
+// Covers the board while it is being turned into a file.
+export function Mp4() {
+  const m = useUI((s) => s.mp4);
+  if (!m) return null;
+  return (
+    <div id="mp4" className="fixed inset-0 z-50 grid place-items-center bg-white p-4">
+      <div className="flex w-full max-w-md flex-col gap-4 text-center">
+        <h1 className="text-xl font-semibold">MP4 video</h1>
+        {m.error ? (
+          <p role="alert" className="text-soft">{m.error}</p>
+        ) : m.url ? (
+          <>
+            <p className="text-soft">Tayyor: {m.mb!.toFixed(1)} MB</p>
+            {m.opus && (
+              <p className="text-sm text-soft">Bu brauzer AAC yozolmaydi, ovoz Opus’da. Eski qurilmalarda eshitilmasligi mumkin.</p>
+            )}
+            <a id="mp4Save" href={m.url} download={m.name}
+              className="rounded-xl bg-blue px-4 py-3 font-medium text-white">
+              Saqlash
+            </a>
+          </>
+        ) : (
+          <>
+            <progress id="mp4Progress" className="h-3 w-full" max={100} value={m.progress} aria-label="Tayyorlanish" />
+            <p role="status" className="tabular-nums">{m.progress}%</p>
+            <p className="text-sm text-soft">Uzun dars bir necha daqiqa oladi. Shu oynani yopmang.</p>
+            <Button id="mp4Stop" look="soft" onClick={() => { stopMP4 = true; }}>Bekor qilish</Button>
+          </>
+        )}
+        {m.model && <p className="text-sm text-soft">3D model (GLB) videoga tushmaydi.</p>}
+      </div>
     </div>
   );
 }

@@ -205,7 +205,8 @@ function placeSurfaces() {
     setBox($("#gripBottom"), { x, y: y + h - 7, w: w - 16, h: 20 });
     setBox($("#gripCorner"), { x: x + w - 20, y: y + h - 20, w: 36, h: 36 });
   }
-  if (stillNode) {
+  // While a window is closing, its picture is still there but no longer wanted.
+  if (stillNode && openNote) {
     if (front) setBox(stillNode, pageBox);
     placeStill(stillNode, front ? parent() : sheets.get(openNote));
   }

@@ -35,7 +35,7 @@ function oggPage(packets, flags, samples, number) {
   return out;
 }
 // Every packet is 40 ms. Silence fills the time when the microphone was off.
-function voiceFile(packets, total) {
+function voiceLine(packets, total) {
   const quiet = new Uint8Array([0xf9, 0xff, 0xfe, 0xff, 0xfe]),
     line = [];
   const fill = (ms) => {
@@ -48,6 +48,9 @@ function voiceFile(packets, total) {
     if (late > -1000) line.push(data);
   }
   fill(Math.max(total, 40));
+  return line;
+}
+function voiceFile(line) {
   const text = new TextEncoder(),
     head = new Uint8Array(19),
     tags = new Uint8Array(26);
@@ -155,12 +158,15 @@ async function startReplay() {
     if (!audio.canPlayType("audio/ogg; codecs=opus"))
       throw Error("Bu brauzer yozuvni ocholmaydi. Chrome yoki yangilangan Safari kerak.");
     audio.preload = "auto";
-    audio.src = URL.createObjectURL(voiceFile(voice, info.ms));
-    tape = { audio, events, next: 0, total: info.ms };
+    const line = voiceLine(voice, info.ms);
+    audio.src = URL.createObjectURL(voiceFile(line));
+    tape = { audio, events, line, next: 0, total: info.ms };
     audio.onplay = audio.onpause = audio.onended = () => player({ playing: !audio.paused });
     audio.onerror = () => player({ note: "Ovoz faylini ochib bo‘lmadi." });
     applyTape(0, true);
     player({ note: "", ready: true });
+    // Making a file drives the board by itself: no playing or seeking beside it.
+    if (new URLSearchParams(location.search).has("mp4")) return downloadMP4(info.title);
     setInterval(() => audio.paused || followTape(), 40);
     addEventListener("keydown", (e) => {
       if (e.target.closest("button,input,[role=slider]")) return;
@@ -171,7 +177,10 @@ async function startReplay() {
       e.preventDefault();
     });
   } catch (e) {
-    player({ note: e.message || "Yozuv ochilmadi. Internetni tekshiring." });
+    const note = e.message || "Yozuv ochilmadi. Internetni tekshiring.";
+    player({ note });
+    if (new URLSearchParams(location.search).has("mp4"))
+      ui.set({ mp4: { progress: 0, url: "", error: note } });
   }
 }
 

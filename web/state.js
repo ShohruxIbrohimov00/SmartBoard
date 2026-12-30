@@ -66,6 +66,7 @@ const ui = (() => {
     recording: false,
     records: null,
     recordsFailed: false,
+    mp4: null, // The MP4 being made from a recording.
     player: { ready: false, playing: false, note: "Yozuv yuklanmoqda…", title: "", now: 0, total: 0, rate: 1 },
     // Camera
     cam: { on: false, mode: "float", round: true, size: 24, side: 30 },
