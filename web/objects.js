@@ -21,6 +21,12 @@ async function loadPicture(id) {
     pictureJobs.delete(id);
   }
 }
+// One address per page picture: the browser shows a picture it has already read at once,
+// so changing pages does not flash white.
+function pageURL(id) {
+  if (!pictureURLs.has(id)) pictureURLs.set(id, URL.createObjectURL(assets.get(id)));
+  return pictureURLs.get(id);
+}
 function dropPicture(id) {
   if (!pictureURLs.has(id)) return;
   URL.revokeObjectURL(pictureURLs.get(id));

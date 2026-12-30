@@ -235,7 +235,6 @@ function makeStill(a, markPx) {
   node.className = "still";
   content.className = "leafContent";
   node.append(content, svg);
-  let url;
   if (a.model) {
     if (model && shownAid === a.aid) {
       const img = el("img");
@@ -250,8 +249,8 @@ function makeStill(a, markPx) {
     const img = el("img");
     img.draggable = false;
     img.alt = "";
-    img.decoding = "async";
-    img.src = url = URL.createObjectURL(assets.get(a.aid));
+    img.decoding = "sync";
+    img.src = pageURL(a.aid);
     content.append(img);
   } else if (a.aid) {
     // Somebody who joins while a solution is open does not have the page yet.
@@ -274,23 +273,19 @@ function makeStill(a, markPx) {
   for (const s of a.ink) shape(s, svg);
   svg.append(marks);
   if (a.notes?.length) drawMarks(a, marks, markPx);
-  return { node, url };
+  return { node };
 }
 function placeStill(node, a) {
   node.querySelector("svg").setAttribute("viewBox", visible(a).join(" "));
   placeUnder(node.querySelector(".leafContent"), a);
 }
-let stillURL = null;
 function drawStill() {
   stillNode?.remove();
   stillNode = null;
-  if (stillURL) URL.revokeObjectURL(stillURL);
-  stillURL = null;
   if (!openNote) return;
   const a = front ? parent() : sheets.get(openNote);
   const made = makeStill(a, markSize || 40);
   stillNode = made.node;
-  stillURL = made.url;
   if (front) {
     stillNode.id = "pageStill";
     stillNode.classList.add("leaf");

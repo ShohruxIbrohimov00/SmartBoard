@@ -44,7 +44,6 @@ function rectStyle(node, top, height) {
 function releaseLeaf(i) {
   const item = neighbours.get(i);
   if (!item) return;
-  if (item.url) URL.revokeObjectURL(item.url);
   item.node.remove();
   neighbours.delete(i);
 }
@@ -53,7 +52,7 @@ function clearLeaves() {
 }
 function paintLeaf(i) {
   const s = slots[i];
-  const { node, url } = makeStill(
+  const { node } = makeStill(
     { ...pages[i], view: null },
     (30 * 1600) / slotWidth,
   );
@@ -63,7 +62,7 @@ function paintLeaf(i) {
   rectStyle(node, s.top, s.height);
   placeStill(node, { h: s.h });
   track.append(node);
-  neighbours.set(i, { node, url });
+  neighbours.set(i, { node });
 }
 function findSlot(y) {
   let low = 0,

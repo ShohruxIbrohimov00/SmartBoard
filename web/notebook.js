@@ -311,10 +311,7 @@ async function showMedia(a) {
   model = null;
   $("#model").replaceChildren();
   $("#picture").removeAttribute("href");
-  if (activeImage) {
-    URL.revokeObjectURL(activeImage);
-    activeImage = null;
-  }
+  activeImage = null;
   fit();
   if (!a.aid) return;
   busy("Yuklanmoqda…");
@@ -336,7 +333,7 @@ async function showMedia(a) {
         modeUI();
       }
     } else {
-      activeImage = URL.createObjectURL(file);
+      activeImage = pageURL(a.aid);
       $("#picture").setAttribute("href", activeImage);
       shownAid = a.aid;
       sharpen();
