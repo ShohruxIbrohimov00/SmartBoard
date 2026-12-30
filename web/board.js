@@ -21,6 +21,7 @@ const toolHints = {
   tick: "Tomonga teging: 1, 2, 3 chiziqcha, keyin o‘chadi",
   perp: "Asos tomonga, keyin nuqtaga teging",
   para: "Asos tomonga teging, keyin nuqtadan torting",
+  lasso: "Uchdan torting · uchga teging: burchaklar · gradusga teging: x, ?",
 };
 function setTool(id) {
   finishSolid();

@@ -350,7 +350,8 @@ export function ToolOptions() {
     whole = useUI((s) => s.whole),
     picked = useUI((s) => s.picked),
     clip = useUI((s) => s.clip);
-  if (tool !== "erase" && tool !== "lasso") return null;
+  // Nothing to offer means no bar over the page.
+  if (tool !== "erase" && !(tool === "lasso" && (picked || clip))) return null;
   return (
     <div
       id="context"
@@ -367,7 +368,7 @@ export function ToolOptions() {
         </>
       ) : (
         <>
-          {picked ? (
+          {picked && (
             <>
               <Button id="twinInk" size="sm" onClick={twinPicked}>
                 Ko‘paytirish
@@ -376,10 +377,6 @@ export function ToolOptions() {
                 Nusxa olish
               </Button>
             </>
-          ) : (
-            <span className="px-3 py-1.5 text-sm text-soft">
-              Yozuvni o‘rab chizing · shaklni uchidan torting
-            </span>
           )}
           {clip && (
             <Button id="pasteInk" size="sm" onClick={pastePicked}>

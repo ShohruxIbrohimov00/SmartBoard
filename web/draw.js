@@ -222,10 +222,12 @@ function angleMarks(s) {
       two = at(a + turn, k);
     line = [one, [one[0] + two[0] - x, one[1] + two[1] - y], two];
   } else line = Array.from({ length: 25 }, (_, i) => at(a + (turn * i) / 24, r));
-  return { degrees, line, label: at(a + turn / 2, r + s.w * 5) };
+  // What is written: the value, or an unknown to be found.
+  const text = s.u ? ["x", "?"][s.u - 1] : s.n && degrees !== 90 ? (s.t ?? degrees) + "°" : "";
+  return { degrees, line, text, label: at(a + turn / 2, r + s.w * 5) };
 }
 function angleShape(s, target) {
-  const { degrees, line, label } = angleMarks(s),
+  const { line, text: value, label } = angleMarks(s),
     node = svgNode("g", {});
   node.append(
     svgNode("path", {
@@ -236,7 +238,7 @@ function angleShape(s, target) {
       "stroke-linejoin": "round",
     }),
   );
-  if (s.n && degrees !== 90) {
+  if (value) {
     const text = svgNode("text", {
       x: label[0],
       y: label[1],
@@ -246,7 +248,7 @@ function angleShape(s, target) {
       "text-anchor": "middle",
       "dominant-baseline": "central",
     });
-    text.textContent = degrees + "°";
+    text.textContent = value;
     node.append(text);
   }
   target.append(node);

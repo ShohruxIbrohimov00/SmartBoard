@@ -40,18 +40,7 @@ function pointPrecision(type) {
 // Lines, compass, points and angles hold on to what is already there, so that a figure
 // closes exactly and an angle is measured from the true vertex.
 function snapPoint(x, y) {
-  let best = null,
-    gap = px(14);
-  for (const s of page().ink) {
-    if (!["point", "line", "rect", "tri", "poly"].includes(s.k)) continue;
-    const corners = s.k === "line" || s.k === "point" ? outline(s) : outline(s).slice(0, -1);
-    for (const [u, v] of corners) {
-      const d = Math.hypot(u - x, v - y);
-      // A named point wins over the end of a line beside it.
-      if (d < gap || (s.k === "point" && d < px(14) && d <= gap + px(6))) [best, gap] = [[u, v], d];
-    }
-  }
-  return best || [x, y];
+  return Planimetry.snap(page().ink, x, y, px(1));
 }
 // The circle round the first point that goes through the last one.
 function compassCircle(s) {
@@ -288,78 +277,109 @@ addEventListener(
 
 // ---- Adjusting a figure by its corners
 const pairs = (p) => Array.from({ length: p.length / 2 }, (_, i) => [p[i * 2], p[i * 2 + 1]]);
-const close = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) < 1.5;
-function corners(s) {
-  if (s.k === "line") return [s.p.slice(0, 2), s.p.slice(-2)];
-  if (s.k === "poly") return pairs(s.p);
-  if (s.k === "rect" || s.k === "tri") return outline(s).slice(0, -1);
-  return [];
-}
+const close = (a, b) => Planimetry.gap(a, b) < 1.5;
+const corners = (s) => Planimetry.corners(s);
 // A circle is adjusted by its radius.
 const radiusHandle = (s) => {
   const [x, y, u, v] = s.p;
   return [(x + u) / 2 + Math.min(Math.abs(u - x), Math.abs(v - y)) / 2, (y + v) / 2];
 };
-const handlesOf = (s) => (s.k === "circle" ? [radiusHandle(s)] : corners(s));
+// Ends of sides are dragged; where sides only cross, a tap shows the angles.
+function handles() {
+  const ink = page().ink,
+    ends = ink.flatMap(corners),
+    out = [];
+  for (const at of [...ends, ...Planimetry.joints(ink)])
+    if (!out.some((h) => close(h.at, at))) out.push({ at, end: ends.some((c) => close(c, at)) });
+  for (const s of ink) if (s.k === "circle") out.push({ at: radiusHandle(s), circle: s, end: true });
+  return out;
+}
 function drawShapeHandles() {
   if (pupil) return;
   board.querySelector("#shapeHandles")?.remove();
   if (tool !== "lasso") return;
   const group = svgNode("g", { id: "shapeHandles", "pointer-events": "none" });
-  for (const s of page().ink)
-    for (const [x, y] of handlesOf(s))
-      group.append(svgNode("circle", { cx: x, cy: y, r: px(8), fill: "white", stroke: "#f59e0b", "stroke-width": px(2.5) }));
+  for (const h of handles())
+    group.append(svgNode("circle", { cx: h.at[0], cy: h.at[1], r: px(h.end ? 8 : 6), fill: "white", stroke: h.end ? "#f59e0b" : "#64748b", "stroke-width": px(2.5) }));
   board.append(group);
 }
-// Angles where sides meet, the slope of a lone segment, the radius of a circle.
+// The exact value of an angle mark, so that neighbours still add up after rounding.
+function valueOf(mark, known = Planimetry.angles(page().ink)) {
+  const [x, y, ax, ay, bx, by] = mark.p,
+    way = (p) => Math.atan2(p[1] - y, p[0] - x),
+    apart = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b))),
+    one = way([ax, ay]),
+    two = way([bx, by]);
+  return known.find(
+    (o) => close(o.v, [x, y]) &&
+      ((apart(way(o.a), one) < 0.01 && apart(way(o.b), two) < 0.01) || (apart(way(o.a), two) < 0.01 && apart(way(o.b), one) < 0.01)),
+  )?.deg;
+}
+function withValue(mark, known) {
+  const { t, ...rest } = mark,
+    deg = valueOf(mark, known);
+  return deg === undefined ? rest : { ...rest, t: deg };
+}
+function commitEdit(before) {
+  sendChanges(before);
+  scheduleSave();
+  refreshButtons();
+}
+// Tap a corner or a crossing: its angles stay on the page. Tap again: they go.
+function pinAngles(v) {
+  const ink = page().ink,
+    here = ink.map((s, i) => (s.k === "angle" && close(s.p.slice(0, 2), v) ? i : -1)).filter((i) => i >= 0),
+    found = Planimetry.angles(ink).filter((o) => close(o.v, v));
+  if (!here.length && !found.length) return toast("Bu uchda burchak yo‘q: ikkita tomon kerak");
+  const before = snapshot();
+  remember();
+  if (here.length) for (const i of here.reverse()) replaceStroke(i, []);
+  else
+    for (const o of found) {
+      const mark = { k: "angle", p: [...o.v, ...o.a, ...o.b].map(round2), c: color, w: strokeWidth(), n: 1, t: o.deg, id: strokeID() };
+      page().ink.push(mark);
+      shape(mark, $("#strokes"));
+    }
+  commitEdit(before);
+}
+// Tap a written value: degrees, x, ?, the arc alone, degrees again.
+function askAngle(i) {
+  const { u, n, ...mark } = page().ink[i],
+    old = page().ink[i],
+    next = old.u === 1 ? { u: 2, n: 1 } : old.u === 2 ? {} : old.n ? { u: 1, n: 1 } : { n: 1 },
+    before = snapshot();
+  remember();
+  replaceStroke(i, [{ ...mark, ...next, id: strokeID() }]);
+  commitEdit(before);
+}
+// Values shown while dragging: every angle of the figures that move.
 function measures(ids) {
   const ink = page().ink,
     size = px(15),
     out = [],
-    sides = [];
-  for (const s of ink) {
-    const c = corners(s);
-    for (let i = 0; i < c.length - (s.k === "line" ? 1 : 0); i++) sides.push([c[i], c[(i + 1) % c.length]]);
-  }
-  const done = [];
+    pinned = ink.filter((s) => s.k === "angle").map((s) => s.p.slice(0, 2)),
+    moving = Planimetry.sides(ids.map((i) => ink[i]));
+  const onMoving = (v) => moving.some(([a, b]) => Planimetry.gap(a, v) + Planimetry.gap(v, b) - Planimetry.gap(a, b) < 0.5);
+  for (const o of Planimetry.angles(ink))
+    if (onMoving(o.v) && !pinned.some((p) => close(p, o.v)))
+      out.push([o.v[0] + size * 2.4 * Math.cos(o.mid), o.v[1] + size * 2.4 * Math.sin(o.mid), o.deg + "°"]);
   for (const s of ids.map((i) => ink[i])) {
     if (s.k === "circle") {
       const [x, y] = radiusHandle(s),
         r = (s.p[2] - s.p[0]) / 2;
       out.push([x - r / 2, y - size, "r = " + Math.round((r / CELL) * 10) / 10 + " katak"]);
-      continue;
-    }
-    for (const v of corners(s)) {
-      if (done.some((d) => close(d, v))) continue;
-      done.push(v);
-      const ways = [];
-      for (const [a, b] of sides) {
-        const other = close(a, v) ? b : close(b, v) ? a : null;
-        if (!other) continue;
-        const t = Math.atan2(other[1] - v[1], other[0] - v[0]);
-        if (!ways.some((w) => Math.abs(Math.atan2(Math.sin(w - t), Math.cos(w - t))) < 0.01)) ways.push(t);
-      }
-      ways.sort((a, b) => a - b);
-      if (ways.length < 2) continue;
-      ways.forEach((a, i) => {
-        const turn = (ways[(i + 1) % ways.length] - a + Math.PI * 2) % (Math.PI * 2);
-        if (turn >= Math.PI - 0.008) return;
-        const mid = a + turn / 2;
-        out.push([v[0] + size * 2.4 * Math.cos(mid), v[1] + size * 2.4 * Math.sin(mid), Math.round((turn * 180) / Math.PI) + "°"]);
-      });
-    }
-    if (s.k === "line" && !out.length) {
+    } else if (s.k === "line" && !out.length && !pinned.length) {
       const [[ax, ay], [bx, by]] = corners(s);
       out.push([(ax + bx) / 2, (ay + by) / 2 - size, Math.round((Math.atan2(Math.abs(by - ay), Math.abs(bx - ax)) * 180) / Math.PI) + "°"]);
     }
   }
-  return { k: "measure", p: [], w: size, t: out.slice(0, 30) };
+  return { k: "measure", p: [], w: size, t: out.slice(0, 40) };
 }
-// Where a dragged corner settles: on another corner, or on a crossing of the squares.
-function settle(x, y, mine) {
-  for (const [i, s] of page().ink.entries())
-    for (const [j, c] of corners(s).entries())
-      if (!mine.some((m) => m.i === i && m.j === j) && Math.hypot(c[0] - x, c[1] - y) < px(12)) return c;
+// Where a dragged corner settles: on another figure, or on a crossing of the squares.
+function settle(x, y, dragged) {
+  const others = page().ink.filter((s, i) => !dragged.has(i)),
+    held = Planimetry.snap(others, x, y, px(0.8));
+  if (held[0] !== x || held[1] !== y) return held;
   if (page().grid === true && !page().aid) {
     const u = Math.round(x / CELL) * CELL,
       v = Math.round(y / CELL) * CELL;
@@ -371,34 +391,29 @@ addEventListener(
   "pointerdown",
   (e) => {
     if (pupil || teacherPreview || tool !== "lasso" || e.button !== 0 || !e.target.closest?.("#paper")) return;
-    const at = localPoint(e.clientX, e.clientY);
+    const at = localPoint(e.clientX, e.clientY),
+      away = (p) => Math.hypot(p[0] - at.x, p[1] - at.y);
     let grab = null,
-      gap = px(18);
-    page().ink.forEach((s) => {
-      for (const c of handlesOf(s)) {
-        const d = Math.hypot(c[0] - at.x, c[1] - at.y);
-        if (d < gap) [grab, gap] = [{ s, c }, d];
-      }
-    });
-    if (!grab) return;
+      gapNow = px(18);
+    for (const h of handles()) if (away(h.at) < gapNow) [grab, gapNow] = [h, away(h.at)];
+    const asked = grab ? -1 : page().ink.findLastIndex((s) => s.k === "angle" && away(angleMarks(s).label) < px(16));
+    if (!grab && asked < 0) return;
     e.stopPropagation();
     e.preventDefault();
     unpick();
-    const circle = grab.s.k === "circle" ? page().ink.indexOf(grab.s) : -1,
-      // Everything that shares this corner goes with it: sides, marks and names.
-      mine = [];
-    if (circle < 0)
-      page().ink.forEach((s, i) => {
-        const list = corners(s).length ? corners(s) : ["angle", "tick", "point"].includes(s.k) ? pairs(s.p) : [];
-        list.forEach((c, j) => close(c, grab.c) && mine.push({ i, j }));
-      });
-    const ids = circle < 0 ? [...new Set(mine.map((m) => m.i))].filter((i) => corners(page().ink[i]).length) : [circle];
-    const id = e.pointerId;
+    if (asked >= 0) return askAngle(asked);
+    const circle = grab.circle ? page().ink.indexOf(grab.circle) : -1,
+      state = circle < 0 && grab.end ? Planimetry.hold(page().ink, grab.at) : null,
+      id = e.pointerId;
+    // Strokes with a point that the drag moves.
+    const moved = new Set(state ? [state.grabbed, ...state.rules.map((r) => r.n)].flatMap((n) => state.nodes[n].refs.map((r) => r.i)) : []),
+      held = new Set(state ? state.nodes[state.grabbed].refs.map((r) => r.i) : []),
+      ids = circle >= 0 ? [circle] : [...moved].filter((i) => corners(page().ink[i]).length);
     let before = null,
       sent = null,
       last = 0,
       trail = 0;
-    const share = (values) => {
+    const tell = (values) => {
       last = performance.now();
       sendChanges(sent);
       sent = snapshot();
@@ -414,6 +429,8 @@ addEventListener(
     };
     const move = (m) => {
       if (m.pointerId !== id) return;
+      // A crossing is not a corner of anything: it moves with its sides.
+      if (!state && circle < 0) return;
       const to = localPoint(m.clientX, m.clientY);
       if (!before) {
         if (Math.hypot(to.x - at.x, to.y - at.y) < px(4)) return;
@@ -428,23 +445,40 @@ addEventListener(
           r = Math.max(px(6), Math.hypot(to.x - cx, to.y - cy));
         replaceStroke(circle, [{ ...s, id: strokeID(), p: [cx - r, cy - r, cx + r, cy + r].map(round2) }]);
       } else {
-        const spot = settle(limit(to.x, 0, 1600), limit(to.y, 0, page().h || 900), mine);
-        for (const i of new Set(mine.map((x) => x.i))) {
+        const spot = settle(limit(to.x, 0, 1600), limit(to.y, 0, page().h || 900), held),
+          places = Planimetry.drag(state, spot),
+          changed = new Map();
+        state.nodes.forEach((node, n) => {
+          if (close(places[n], node.at) && n !== state.grabbed) return;
+          for (const { i, j } of node.refs) {
+            if (!changed.has(i)) changed.set(i, []);
+            changed.get(i).push([j, places[n]]);
+          }
+        });
+        // Positions go back to where the drag began before the new ones are set.
+        for (const i of moved) {
           const s = page().ink[i],
-            figure = corners(s).length > 0,
-            list = figure ? corners(s) : pairs(s.p);
-          for (const x of mine) if (x.i === i) list[x.j] = spot;
+            list = Planimetry.vertices(s).map((p) => p);
+          for (const node of state.nodes.keys())
+            for (const ref of state.nodes[node].refs) if (ref.i === i) list[ref.j] = places[node];
           // A rectangle or triangle with a corner pulled away is a polygon from then on.
-          const k = s.k === "rect" || s.k === "tri" ? "poly" : s.k;
+          const k = (s.k === "rect" || s.k === "tri") && changed.has(i) ? "poly" : s.k;
+          if (k === "rect" || k === "tri") continue;
           replaceStroke(i, [{ ...s, k, id: strokeID(), p: list.flat().map(round2) }]);
+        }
+        // Written values follow the figure.
+        const known = Planimetry.angles(page().ink);
+        for (const i of moved) {
+          const s = page().ink[i];
+          if (s.k === "angle") replaceStroke(i, [{ ...withValue(s, known), id: strokeID() }]);
         }
       }
       drawShapeHandles();
       const values = show();
       // The students must also see where a hand comes to rest.
       clearTimeout(trail);
-      if (performance.now() - last > 90) share(values);
-      else trail = setTimeout(share, 90, values);
+      if (performance.now() - last > 90) tell(values);
+      else trail = setTimeout(tell, 90, values);
     };
     const end = (m) => {
       if (m.pointerId !== id) return;
@@ -453,7 +487,10 @@ addEventListener(
       removeEventListener("pointercancel", end, true);
       clearTimeout(trail);
       board.querySelector("#shapeMeasure")?.remove();
-      if (!before) return;
+      if (!before) {
+        if (m.type === "pointerup" && circle < 0) pinAngles(grab.at);
+        return;
+      }
       sendChanges(sent);
       send({ t: "cancelInk", n: surfaceName() });
       scheduleSave();
@@ -482,7 +519,7 @@ function angleTap(x, y) {
   }
   const p = angleTaps.flat();
   dropAngle();
-  return { k: "angle", p, c: color, w: strokeWidth(), ...(toolPrefs.degrees ? { n: 1 } : {}) };
+  return withValue({ k: "angle", p, c: color, w: strokeWidth(), ...(toolPrefs.degrees ? { n: 1 } : {}) });
 }
 
 function outline(s) {

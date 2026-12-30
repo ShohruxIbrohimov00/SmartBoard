@@ -722,7 +722,7 @@ async function exportPDF() {
           sheet.drawSvgPath(node.getAttribute("d"), { x: 0, y: h * scale, scale, borderColor: color, borderWidth: s.w * 0.8 * scale });
         } else if (s.k === "point" || s.k === "angle") {
           const mark = s.k === "angle" ? angleMarks(s) : null,
-            text = s.k === "point" ? s.text : s.n && mark.degrees !== 90 ? mark.degrees + "°" : "",
+            text = s.k === "point" ? s.text : mark.text,
             size = s.w * (s.k === "point" ? 6.5 : 5.5),
             label = mark ? null : pointLabel(s),
             [x, y] = mark ? [mark.label[0] - size, mark.label[1] + size * 0.35] : [label.x - (label.left ? size * 0.65 * text.length : 0), label.y];
